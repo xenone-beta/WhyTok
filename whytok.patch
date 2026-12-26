@@ -1,0 +1,638 @@
+--- a/VERSION
++++ b/VERSION
+@@ -1 +1 @@
+-2.5.2
++0.1.0-alpha.1
+--- a/VERSION-LITE
++++ b/VERSION-LITE
+@@ -1 +1 @@
+-0.1
++0.1.0-alpha.1
+--- a/VERSION-NAME
++++ b/VERSION-NAME
+@@ -1 +1 @@
+-re³MargyT
++First Light
+--- a/inject/java/cat/narezany/margyt/Backup.java
++++ b/inject/java/cat/narezany/margyt/Backup.java
+@@ -19,6 +19,7 @@
+     private static final int SCHEMA = 1;
+     private static final int MOST_BYTES = 512 * 1024;
+     private static final String[] SAFE = {
++            "why_uid", "why_roles", "why_updates",
+             Design.KEY,CommentStyle.KEY,
+             Accent.KEY,"theme_plexus","theme_plexus_intensity",
+             LikeColors.KEY,
+--- a/inject/java/cat/narezany/margyt/Badges.java
++++ b/inject/java/cat/narezany/margyt/Badges.java
+@@ -152,7 +152,37 @@
+      */
+     private static final char FIRST = pick();
+ 
+-    private static final int MOST = 64;
++    private static final int MOST = 66;
++    private static final Badge DEV = new Badge("whytok_dev","why:dev",0,
++        "WhyTok · Developer","Разработчик WhyTok. Бейдж сообщества, не верификация TikTok.","Закрыть");
++    private static final Badge FAN = new Badge("whytok_support","why:fan",0,
++        "WhyTok · Supporter","Поддерживает WhyTok. Бейдж сообщества, не верификация TikTok.","Закрыть");
++    private static Bitmap devArt, fanArt;
++    private static synchronized Bitmap art(boolean dev){
++        Bitmap cached=dev?devArt:fanArt;
++        if(cached!=null)return cached;
++        Bitmap image=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);
++        android.graphics.Canvas c=new android.graphics.Canvas(image);
++        android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
++        p.setColor(dev?0xffdc411c:0xff7851dc);
++        c.drawCircle(48,48,46,p);
++        p.setColor(0xffffffff);
++        android.graphics.Path path=new android.graphics.Path();
++        if(dev){
++            p.setStyle(android.graphics.Paint.Style.STROKE);
++            p.setStrokeWidth(7);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
++            p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
++            path.moveTo(32,34);path.lineTo(18,48);path.lineTo(32,62);
++            path.moveTo(64,34);path.lineTo(78,48);path.lineTo(64,62);
++            path.moveTo(54,26);path.lineTo(42,70);
++        }else{
++            path.moveTo(48,75);path.cubicTo(1,43,29,14,48,35);
++            path.cubicTo(67,14,95,43,48,75);path.close();
++        }
++        c.drawPath(path,p);
++        if(dev)devArt=image;else fanArt=image;
++        return image;
++    }
+ 
+     private static char pick() {
+         // U+E000..U+F8FF is the private-use area. Room for the badges and for
+@@ -243,7 +273,11 @@
+     public static String marksFor(String uid) {
+         if (!isEnabled()) return "";
+         Badge[] held = of(uid);
+-        if (held == null || held.length == 0) return "";
++        Community.Role role=WhyProfile.role(uid);
++        String mark="";
++        if(role!=null && WhyProfile.prefs(Margy.context()).getBoolean("why_roles",true))
++            mark=String.valueOf((char)(FIRST+MOST-(role==Community.Role.DEVELOPER?2:1)));
++        if (held == null || held.length == 0) return mark;
+         Badge[] list = numbered;
+         StringBuilder out = new StringBuilder(held.length);
+         for (Badge badge : held) {
+@@ -254,7 +288,7 @@
+                 }
+             }
+         }
+-        return out.toString();
++        return mark+out.toString();
+     }
+ 
+     /** Whether a character is one of ours, without looking anything up. */
+@@ -265,6 +299,8 @@
+     public static Badge byMark(char c) {
+         Badge[] list = numbered;
+         int at = c - FIRST;
++        if(at==MOST-2)return DEV;
++        if(at==MOST-1)return FAN;
+         return at >= 0 && at < list.length ? list[at] : null;
+     }
+ 
+@@ -450,7 +486,7 @@
+                     if (!theirs.contains(badge)) theirs.add(badge);
+                 }
+             }
+-            Badge[] order = new Badge[Math.min(distinct.size(), MOST)];
++            Badge[] order = new Badge[Math.min(distinct.size(), MOST-2)];
+             int at = 0;
+             for (Badge badge : distinct.keySet()) {
+                 if (at == order.length) break;
+@@ -547,6 +583,8 @@
+      * minute of network left a badge as a note until the app was restarted.
+      */
+     public static Bitmap picture(final Context context, final String path) {
++        if(DEV.image.equals(path))return art(true);
++        if(FAN.image.equals(path))return art(false);
+         if (path == null || path.length() == 0) return null;
+         long now = android.os.SystemClock.elapsedRealtime();
+         synchronized (pictures) {
+--- a/inject/java/cat/narezany/margyt/MargyProvider.java
++++ b/inject/java/cat/narezany/margyt/MargyProvider.java
+@@ -57,6 +57,7 @@
+         }
+         try {
+             Badges.start(context);
++            WhyProfile.start(context);
+         } catch (Throwable error) {
+             Diary.note("badges failed to start: " + error);
+         }
+--- a/inject/java/cat/narezany/margyt/PluginCatalog.java
++++ b/inject/java/cat/narezany/margyt/PluginCatalog.java
+@@ -5,7 +5,7 @@
+ /** The store has its own endpoint, independent of profile/badge infrastructure. */
+ final class PluginCatalog {
+     private PluginCatalog() {}
+-    private static final String DEFAULT=Badges.SERVER+"/plugins";
++    private static final String DEFAULT="https://raw.githubusercontent.com/xenone-beta/WhyTok/main/plugins.json";
+     static String endpoint(Context context){
+         android.content.SharedPreferences prefs=context.getSharedPreferences("margyt_store",0);
+         if(prefs.contains("catalog_enabled")&&!prefs.getBoolean("catalog_enabled",true))return "";
+--- a/inject/java/cat/narezany/margyt/ProfileVerdict.java
++++ b/inject/java/cat/narezany/margyt/ProfileVerdict.java
+@@ -89,6 +89,7 @@
+             Badges.Verdict verdict = Badges.verdict(uid);
+             ground = Md3.behind(block);
+             Frames.profile(block, uid, ink());
++            WhyProfile.show(block, uid, ink());
+             ProfileJoined.show(block, uid, ink());
+             ProfileTrack.show(block, uid, ink());
+             PresentsTab.attach(block, uid, ink());
+--- a/inject/java/cat/narezany/margyt/SettingsActivity.java
++++ b/inject/java/cat/narezany/margyt/SettingsActivity.java
+@@ -309,7 +309,7 @@
+         quickCard(liveToggleRow("fast_forward", Local.of("Спонсор-блок"), SponsorBlock.enabled(), on -> SponsorBlock.set(SponsorBlock.KEY_ON, on)),
+                 Local.of("Куски, где автор что-то рекламирует, пропускаются сами, а вернуться можно кнопкой «Вернуть»."));
+         LinearLayout all = card();
+-        all.addView(actionRow("tune", Local.of("Все настройки MargyT"), null, () -> {
++        all.addView(actionRow("tune", Local.of("Все настройки WhyTok"), null, () -> {
+             if (navigating) return;
+             navigating = true;
+             Motion.navigate(column, 1f, () -> { settingsGroup = 0; settingsPage = null; navigate(); navigating = false; });
+@@ -741,6 +741,29 @@
+ 
+     // --------------------------------------------------------- the screen
+ 
++    private View whyCredit(){
++        return wrap(actionRow("info","WhyTok · xenone-beta",
++            "Модификация MargyT. Независимая сборка, выпущена не автором MargyT.",
++            ()->open("https://github.com/xenone-beta/WhyTok")));
++    }
++    private View whyPanel(){
++        android.content.SharedPreferences p=WhyProfile.prefs(this);
++        LinearLayout panel=card();
++        panel.addView(actionRow("download","WhyTok  "+Version.MOD,Updater.channel(this).name()+" · Проверить обновления",()->Updater.check(this,true)));
++        panel.addView(line());
++        panel.addView(liveToggleRow("person","TikTok ID в профиле",p.getBoolean("why_uid",true),
++            on->p.edit().putBoolean("why_uid",on).apply()));
++        panel.addView(line());
++        panel.addView(liveToggleRow("favorite_border","Бейджи WhyTok",p.getBoolean("why_roles",true),
++            on->p.edit().putBoolean("why_roles",on).apply()));
++        panel.addView(line());
++        panel.addView(liveToggleRow("timeline","Сохранять историю на устройстве",p.getBoolean("why_history",false),
++            on->p.edit().putBoolean("why_history",on).apply()));
++        panel.addView(line());
++        panel.addView(actionRow("article","История и статистика","Последние 100 видео",()->WhyHistory.open(this)));
++        return wrap(panel);
++    }
++
+     private void rebuild() {
+         final int previousScroll = page == null ? 0 : page.getScrollY();
+         rebuildAt(scrollRestoreListener == null ? previousScroll : requestedScrollY);
+@@ -831,7 +854,7 @@
+         }
+         Shelf open = shelf(settingsPage);
+         if (open != null && open.group != settingsGroup) { settingsPage = null; open = null; }
+-        if (!homeHero) column.addView(title(settingsGroup == 0 ? (Version.LITE ? "MargyT Lite" : "MargyT") : open != null ? open.title : groupName(settingsGroup)));
++        if (!homeHero) column.addView(title(settingsGroup == 0 ? (Version.LITE ? "WhyTok Lite" : "WhyTok") : open != null ? open.title : groupName(settingsGroup)));
+         // 2.3.1: the birthday letter, a gold note under the title that opens the invitation
+         if (!homeHero && settingsGroup == 0 && searchQuery.length() == 0) {
+             View letter = Party.letter(this, null);
+@@ -845,6 +868,8 @@
+             if (Badges.freeStillOpen() && !Mine.hasFree()) column.addView(freeBanner());
+             if (!donateClosed && (!supporter() || bannerAlways())) column.addView(donateBanner());
+             column.addView(groupNavigation());
++            column.addView(whyPanel());
++            column.addView(whyCredit());
+             column.addView(wrap(actionRow("info",Local.of("Обучение"),null,() -> Tutorial.show(this))));
+             LinearLayout performance = card();
+             View row = liveToggleRow("speed", Local.of("Режим производительности"), DevicePerformance.light(),
+@@ -1420,12 +1445,14 @@
+                 Updater.newer() ? Text.UPDATE_THERE_IS + " " + Updater.latest() : null,
+                 () -> Updater.check(this, true)));
+         updates.addView(line());
+-        if (Updater.storeInstalled(this)) {
+-            updates.addView(actionRow("extension", Text.UPDATE_OPEN_STORE, Text.UPDATE_IN_STORE, () -> Updater.openStore(this)));
+-            updates.addView(line());
+-        }
+-        updates.addView(actionRow("download", Text.UPDATE_DOWNLOAD_STORE,
+-                Updater.storeInstalled(this) ? null : Text.UPDATE_IN_STORE, () -> Updater.downloadStore(this)));
++        updates.addView(actionRow("tune","Канал WhyTok",Updater.channel(this).name(),()->{
++            String[] channels={"Stable","Beta","Alpha"};
++            new ModDialog.Builder(this).setTitle("Канал обновлений")
++                .setSingleChoiceItems(channels,Updater.channel(this).ordinal(),(d,i)->{
++                    WhyProfile.prefs(this).edit().putString("why_updates",Community.Channel.values()[i].name()).apply();
++                    d.dismiss(); rebuild(); Updater.check(this,true);
++                }).show();
++        }));
+         updates.addView(line());
+         updates.addView(toggleRow("info", Text.UPDATE_REMIND, Updater.remind(this),
+                 on -> Updater.setRemind(this, on)));
+@@ -1463,6 +1490,7 @@
+         column.addView(section(Text.THANKS));
+         donateAnchor = wrap(actionRow("favorite_border", Text.THANKS, Text.PAGE_THANKS_NOTE, this::showThanks));
+         column.addView(donateAnchor);
++        column.addView(whyCredit());
+ 
+         if (Party.open()) {
+             column.addView(section(PARTY_GAME));
+@@ -2019,7 +2047,7 @@
+         final java.util.List<String> held = NickFonts.mine();
+         final String worn = NickFonts.mineWorn();
+         String own = Account.profileName();
+-        final String name = own == null || own.trim().isEmpty() ? "MargyT" : own.trim();
++        final String name = own == null || own.trim().isEmpty() ? "WhyTok" : own.trim();
+         int tile = skin.card;
+         int tonal = Design.m3TonalContainer(skin), onTonal = Design.m3OnTonalContainer(skin);
+         LinearLayout hero = new LinearLayout(this);
+@@ -4686,7 +4714,7 @@
+         // than moving the name into print nobody reads
+         // a named update reads "MargyT Fun Update (2.2.1)": a name is easier to remember than numbers
+         String mod = Version.NAME.length() > 0 ? Version.NAME + " (" + Version.MOD + ")" : Version.MOD;
+-        view.setText((Version.LITE ? "MargyT Lite " : "MargyT ") + mod
++        view.setText((Version.LITE ? "WhyTok Lite " : "WhyTok ") + mod
+                 + (Version.LITE ? " beta  ·  TikTok Lite " : "  ·  TikTok ") + Version.TIKTOK
+                 + "\n" + Text.MADE_BY);
+         view.setTextColor(skin.muted());
+@@ -6238,7 +6266,7 @@
+             case 7: return Local.of("Чаты, серии, уведомления");
+             case 8: return Text.FUN;
+             case 9: return Local.of("Приватность");
+-            default: return "MargyT";
++            default: return "WhyTok";
+         }
+     }
+ 
+@@ -6317,7 +6345,7 @@
+         LinearLayout lines = new LinearLayout(this);
+         lines.setOrientation(LinearLayout.VERTICAL);
+         TextView number = new TextView(this);
+-        number.setText((Version.LITE ? "MargyT Lite " : "MargyT ") + Version.MOD);
++        number.setText((Version.LITE ? "WhyTok Lite " : "WhyTok ") + Version.MOD);
+         number.setTextColor(skin.text);
+         number.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+         number.setTypeface(Typeface.create("sans-serif", md3 ? Typeface.BOLD : Typeface.NORMAL));
+@@ -6506,7 +6534,7 @@
+ 
+     private String ownName() {
+         String name = Account.profileName();
+-        if (name == null || name.trim().length() == 0) return "MargyT";
++        if (name == null || name.trim().length() == 0) return "WhyTok";
+         String uid = Account.id();
+         if (uid == null) return name;
+         try {
+@@ -6791,7 +6819,7 @@
+         brand.setGravity(Gravity.CENTER_HORIZONTAL);
+         brand.setPadding(dp(20), dp(16), dp(20), dp(18));
+         TextView word = new TextView(this);
+-        word.setText(Version.LITE ? "MargyT Lite" : "MargyT");
++        word.setText(Version.LITE ? "WhyTok Lite" : "WhyTok");
+         word.setTextColor(0xFFFFFFFF);
+         word.setTextSize(TypedValue.COMPLEX_UNIT_SP, 37);
+         word.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+@@ -6948,7 +6976,7 @@
+             pill.addView(logo, logoAt);
+         }
+         TextView word = new TextView(this);
+-        word.setText(Version.LITE ? "MargyT Lite" : "MargyT");
++        word.setText(Version.LITE ? "WhyTok Lite" : "WhyTok");
+         word.setTextColor(ink);
+         word.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+         word.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+@@ -7785,7 +7813,7 @@
+     }
+ 
+     private void aboutPanel() {
+-        Panel.with(this, skin, "MargyT " + Version.MOD)
++        Panel.with(this, skin, "WhyTok " + Version.MOD)
+                 .text((Version.NAME.length() > 0 ? Version.NAME + "\n" : "") + "TikTok " + Version.TIKTOK + "\n\n" + Text.MADE_BY)
+                 .primary(Local.of("Проверить обновления"), () -> Updater.check(this, true))
+                 .quiet(Text.BACKUP_EXPORT, this::createBackup)
+@@ -7800,7 +7828,7 @@
+         bar.setBackgroundColor((skin.page & 0xFFFFFF) | 0xF0000000);
+         bar.setPadding(0, statusBar(), 0, 0);
+         TextView name = new TextView(this);
+-        name.setText(Version.LITE ? "MargyT Lite" : "MargyT");
++        name.setText(Version.LITE ? "WhyTok Lite" : "WhyTok");
+         name.setTextColor(skin.text);
+         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+         name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+@@ -7849,7 +7877,7 @@
+         if (!Version.LITE) top.addView(button(ios, Mailbox.button(this, skin.text, dp(42)), null, null), new LinearLayout.LayoutParams(dp(42), dp(42)));
+         column.addView(top);
+         TextView big = new TextView(this);
+-        big.setText(Version.LITE ? "MargyT Lite" : "MargyT");
++        big.setText(Version.LITE ? "WhyTok Lite" : "WhyTok");
+         big.setTextColor(skin.text);
+         big.setTextSize(TypedValue.COMPLEX_UNIT_SP, ios ? 34 : 28);
+         big.setTypeface(ios ? Typeface.create("sans-serif", Typeface.BOLD) : Typeface.create("sans-serif-medium", Typeface.NORMAL));
+@@ -7892,7 +7920,7 @@
+ 
+         LinearLayout version = card();
+         LinearLayout line = row();
+-        line.addView(label("MargyT " + Version.MOD), grow());
++        line.addView(label("WhyTok " + Version.MOD), grow());
+         if (Version.NAME.length() > 0) {
+             TextView value = detail(Version.NAME);
+             value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+--- a/inject/java/cat/narezany/margyt/SettingsRow.java
++++ b/inject/java/cat/narezany/margyt/SettingsRow.java
+@@ -356,7 +356,7 @@
+         circle.setColor(0xFF000000);
+         glyph.setBackground(circle);
+         glyph.setClipToOutline(true);
+-        glyph.setContentDescription("MargyT");
++        glyph.setContentDescription("WhyTok");
+         row.addView(glyph, new LinearLayout.LayoutParams(dp(activity, 24), dp(activity, 24)));
+ 
+         TextView title = new TextView(activity);
+--- a/inject/java/cat/narezany/margyt/Text.java
++++ b/inject/java/cat/narezany/margyt/Text.java
+@@ -87,7 +87,7 @@
+     static final String HIDDEN_RESTORE_ALL=pick("Вернуть всё","Повернути все","Restore all");
+     static final String HIDDEN_NEXT_PAGE=pick("Изменения применятся при следующей загрузке ленты.","Зміни застосуються під час наступного завантаження стрічки.","Changes apply when the feed next loads.");
+ 
+-    static final String ROW = pick("Настройки MargyT", "Налаштування MargyT", "MargyT settings");
++    static final String ROW = pick("Настройки WhyTok", "Налаштування WhyTok", "WhyTok settings");
+     static final String UPDATE_UNAVAILABLE = pick(
+             "Источник обновлений MargyT ещё не настроен",
+             "Джерело оновлень MargyT ще не налаштовано",
+--- a/inject/java/cat/narezany/margyt/Updater.java
++++ b/inject/java/cat/narezany/margyt/Updater.java
+@@ -35,14 +35,14 @@
+     private Updater() {}
+ 
+     private static final String SOURCE =
+-            "https://git.narez.xyz/narezany/MargyT/raw/branch/main/version.json";
++            Community.RELEASES;
+ 
+     public static final String KEY_REMIND = "update_remind";
+ 
+     /** Which version the apk sitting in files/ is, so it can be thrown away. */
+     private static final String KEY_GOT = "update_got";
+ 
+-    private static final long EVERY = 5 * 60 * 1000L;
++    private static final long EVERY = 60 * 60 * 1000L;
+ 
+     private static volatile String latest;
+     private static volatile String where;
+@@ -93,11 +93,27 @@
+                     return;
+                 }
+                 try {
+-                    JSONObject root = new JSONObject(json);
+-                    latest = root.optString("version", "");
+-                    where = root.optString("url", "");
+-                    notes = localised(root, "notes");
+-                    title = localised(root, "title");
++                    org.json.JSONArray releases=new org.json.JSONArray(json);
++                    String best=Version.MOD, url="", body="", name="", digest="";
++                    Community.Channel selected=channel(context);
++                    for(int i=0;i<releases.length();i++){
++                        JSONObject r=releases.getJSONObject(i);
++                        String tag=r.optString("tag_name","");
++                        if(!Community.newer(best,tag,selected,r.optBoolean("draft",true),r.optBoolean("prerelease",false)))continue;
++                        org.json.JSONArray assets=r.getJSONArray("assets");
++                        for(int k=0;k<assets.length();k++){
++                            JSONObject asset=assets.getJSONObject(k);
++                            String path="https://github.com/"+Community.REPO+"/releases/download/"+tag+"/WhyTok.apk";
++                            String hash=asset.optString("digest","");
++                            if(!path.equals(asset.optString("browser_download_url","")) || !hash.matches("sha256:[a-f0-9]{64}"))continue;
++                            best=tag;url=path;digest=hash.substring(7);name=r.optString("name","");
++                            body=r.optString("body","");break;
++                        }
++                    }
++                    if(selected!=channel(context))return;
++                    synchronized(Updater.class){
++                        where=url; expected=digest; notes=body; title=name;latest=best;
++                    }
+                 } catch (Throwable error) {
+                     Diary.note("update: " + error);
+                     if (byHand) Screen.say(Text.UPDATE_NO_ANSWER);
+@@ -116,7 +132,7 @@
+ 
+     /** Whether what the repository has is ahead of what is installed. */
+     public static boolean newer() {
+-        return compare(latest, Version.MOD) > 0 && where != null && where.length() > 0;
++        return where != null && !where.isEmpty();
+     }
+ 
+     public static String latest() {
+@@ -184,21 +200,10 @@
+             public void run() {
+                 android.app.Activity activity = Screen.now();
+                 if (activity == null || activity.isFinishing()) return;
+-                // From 2.1.0 the mod no longer fetches and installs itself: new versions come as
+-                // patches in Margy Store, which builds the mod on the phone. The window is the
+-                // same; its button opens the store on MargyT's page, or fetches the store first.
+-                final boolean store = storeInstalled(activity);
+-                String named = title == null || title.length() == 0 ? "" : " «" + title + "»";
+-                String message = Text.UPDATE_THERE_IS + " " + latest + named + ". " + Text.UPDATE_IN_STORE
+-                        + (store ? "" : " " + Text.UPDATE_GET_STORE)
+-                        + (notes == null || notes.length() == 0 ? "" : "\n\n" + notes);
+-                Popup.askUpdate(activity, Text.UPDATE, message,
+-                        store ? Text.UPDATE_OPEN_STORE : Text.UPDATE_DOWNLOAD_STORE, new Runnable() {
+-                            @Override
+-                            public void run() {
+-                                if (store) openStore(activity); else downloadStore(activity);
+-                            }
+-                        },
++                final String offered=latest;
++                String message="WhyTok "+offered+"\n\n"+notes;
++                Popup.askUpdate(activity, "Обновление WhyTok", message,
++                        "Скачать APK", ()->{if(offered.equals(latest) && newer())fetch(activity); else check(activity,true);},
+                         Text.UPDATE_LATER, new Runnable() {
+                             @Override
+                             public void run() {
+@@ -215,58 +220,20 @@
+         });
+     }
+ 
+-    // ----------------------------------------------------------- Margy Store
+-
+-    /** The store as it is called now, then as it was until 2.1, when it moved to its own key. */
+-    static final String[] STORE_PACKAGES = {"cat.narezany.store", "cat.narezany.patcher"};
+-    private static final String STORE_PAGE = "https://margy.narez.xyz/app/margyt";
+-    private static final String STORE_APK = "https://margy.narez.xyz/get";
+-
+-    /** Which of the store's names is on the phone, or null. */
+-    static String storePackage(Context context) {
+-        for (String name : STORE_PACKAGES) {
+-            try {
+-                context.getPackageManager().getPackageInfo(name, 0);
+-                return name;
+-            } catch (Throwable ignored) {
+-            }
+-        }
+-        return null;
+-    }
+-
+-    static boolean storeInstalled(Context context) {
+-        return storePackage(context) != null;
+-    }
+-
+-    /** The store, open on MargyT's own page, where the update is one button. */
+-    static void openStore(Context context) {
+-        String store = storePackage(context);
+-        if (store == null) { downloadStore(context); return; }
+-        try {
+-            android.content.Intent page = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(STORE_PAGE));
+-            page.setPackage(store);
+-            page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+-            context.startActivity(page);
+-            return;
+-        } catch (Throwable ignored) {
+-        }
+-        try {
+-            android.content.Intent launch = context.getPackageManager().getLaunchIntentForPackage(store);
+-            if (launch != null) { launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(launch); return; }
+-        } catch (Throwable ignored) {
+-        }
+-        downloadStore(context);
+-    }
+-
+-    /** The store's apk, in the browser. */
+-    static void downloadStore(Context context) {
+-        try {
+-            android.content.Intent get = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(STORE_APK));
+-            get.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+-            context.startActivity(get);
+-        } catch (Throwable error) {
+-            Screen.say(Text.NO_BROWSER);
+-        }
++    private static volatile String expected;
++    static Community.Channel channel(Context c){
++        try{return Community.Channel.valueOf(prefs(c).getString("why_updates","ALPHA"));}
++        catch(Exception e){return Community.Channel.STABLE;}
++    }
++    private static boolean verified(File file,String hash){
++        try(java.io.InputStream in=new java.io.FileInputStream(file)){
++            java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");
++            byte[] buf=new byte[65536];int n;
++            while((n=in.read(buf))!=-1)md.update(buf,0,n);
++            StringBuilder result=new StringBuilder();
++            for(byte b:md.digest())result.append(String.format(Locale.US,"%02x",b&255));
++            return result.toString().equals(hash);
++        }catch(Exception e){return false;}
+     }
+ 
+     // ------------------------------------------------------------- fetching
+@@ -277,12 +244,14 @@
+     }
+ 
+     private static final java.util.concurrent.atomic.AtomicBoolean fetching=new java.util.concurrent.atomic.AtomicBoolean();
+-    public static void fetch(Context caller) {
++    public static synchronized void fetch(Context caller) {
++        if(!newer())return;
++        final String hash=expected, version=latest;
+         if(!fetching.compareAndSet(false,true))return;
+         final Context context=caller.getApplicationContext();
+         final String url=where;
+         final File apk = file(context);
+-        final DownloadTasks.Control control=DownloadTasks.begin("update",Local.of("Обновление MargyT"),Local.of("Мод"),()->fetch(context));
++        final DownloadTasks.Control control=DownloadTasks.begin("update",Local.of("Обновление WhyTok"),Local.of("Мод"),()->fetch(context));
+         Net.away("update apk", new Runnable() {
+             @Override
+             public void run() {
+@@ -295,7 +264,7 @@
+                         DownloadTasks.progress("update",percent);Screen.progress("update",Text.UPDATE_GETTING, percent);
+                     }
+                 },control);
+-                if (!done) {
++                if (!done || !verified(apk,hash)) {
+                     if(!control.cancelled())Screen.say(Text.UPDATE_FAILED);
+                     apk.delete();
+                     return;
+@@ -303,7 +272,7 @@
+                 downloaded=true;
+                 try {
+                     context.getSharedPreferences(Margy.PREFS, Context.MODE_PRIVATE)
+-                            .edit().putString(KEY_GOT, latest()).apply();
++                            .edit().putString(KEY_GOT, version).apply();
+                 } catch (Throwable ignored) {
+                 }
+                 install(context);
+@@ -419,7 +388,7 @@
+ 
+     private static boolean ahead(Context context) {
+         String which = got(context);
+-        return which.length() > 0 && compare(which, Version.MOD) > 0;
++        return Community.newer(Version.MOD,which,channel(context),false,which.contains("-"));
+     }
+ 
+     /**
+--- a/inject/java/cat/narezany/margyt/VideoActions.java
++++ b/inject/java/cat/narezany/margyt/VideoActions.java
+@@ -6,6 +6,7 @@
+  private static volatile WeakReference<View> selectedView=new WeakReference<View>(null);
+  static void accountChanged(){selected=null;selectedView=new WeakReference<View>(null);}
+  static void selected(Object holder,Object post){
++  try { WhyHistory.record(post); } catch (RuntimeException ignored) {}
+   Object content=NativeRead.get(holder,"getContentView");
+   if(content instanceof View){selected=post;selectedView=new WeakReference<View>((View)content);Repost.reload();}
+   // 2.4, from ttcuz: the video counts as seen, and is read for advertising inside it
+--- a/margyt/__main__.py
++++ b/margyt/__main__.py
+@@ -20,7 +20,7 @@
+ def main(argv=None) -> int:
+     parser = argparse.ArgumentParser(
+         prog="margyt",
+-        description="Build MargyT from an official TikTok apk.",
++        description="Build WhyTok from an official TikTok apk.",
+     )
+     parser.add_argument("apk", nargs="?",
+                         help="a universal TikTok apk (type APK, not BUNDLE)")
+@@ -31,7 +31,7 @@
+                         help="the TikTok account ids to give it to")
+     parser.add_argument("--no-push", action="store_true",
+                         help="with --badge: edit badges.json but do not push it")
+-    parser.add_argument("-o", "--out", default=os.path.join(ROOT, "build", "margyt.apk"),
++    parser.add_argument("-o", "--out", default=os.path.join(ROOT, "build", "WhyTok.apk"),
+                         help="where the finished apk goes")
+     parser.add_argument("--work", default=os.path.join(ROOT, "work"),
+                         help="scratch space for the dex files being rewritten")
+--- a/margyt/artwork.py
++++ b/margyt/artwork.py
+@@ -122,4 +122,4 @@
+ # GTA VI release (assets/make_vicecity_icon.py). Empty to go back to the mint note. The mint note stays a choice
+ # in the settings either way, as "classic".
+ # 2.3.1 (Birthday Bash): the mint note in a burst of confetti (assets/make_confetti_icon.py); Vice City is a choice now.
+-DEFAULT_RASTER = ""
++DEFAULT_RASTER = "art"
+--- a/margyt/build.py
++++ b/margyt/build.py
+@@ -53,12 +53,12 @@
+ # builds the list -- but the screen has to still be called this for the mod to
+ # recognise it, so the build checks rather than hopes.
+ TIKTOK_SETTINGS = "com.ss.android.ugc.aweme.setting.ui.SettingContainerActivity"
+-LABEL = "MargyT"
++LABEL = "WhyTok"
+ 
+ # The screen has no launcher entry of its own -- it is opened from the row in
+ # TikTok's settings -- but an activity still wants a label: it is what the
+ # recents card and any "open with" list show.
+-SETTINGS_LABEL = "MargyT settings"
++SETTINGS_LABEL = "WhyTok settings"
+ SETTINGS_THEME = "Theme_DeviceDefault_Light_NoActionBar"
+ 
+ # what a renamed provider authority ends in, so two mods of the same app can
+@@ -443,10 +443,7 @@
+         one thing it refuses to do -- so the emblem travels as bytes in a class
+         instead, and is decoded once when it is first drawn.
+         """
+-        source = os.path.join(self.root, "icon_out", "mipmap-xxhdpi",
+-                              "ic_launcher_foreground.png")
+-        with open(source, "rb") as handle:
+-            png = base64.b64encode(handle.read()).decode("ascii")
++        png = _thumbnail(self._default_icon_png())
+         chunks = [png[at:at + 76] for at in range(0, len(png), 76)]
+         body = "\n                    + ".join('"%s"' % chunk for chunk in chunks)
+ 
+@@ -778,6 +775,11 @@
+         if not artwork.DEFAULT_RASTER:
+             return None
+         folder = os.path.join(self.root, artwork.DEFAULT_RASTER)
++        if artwork.DEFAULT_RASTER == "art":
++            with open(self._default_icon_png(), "rb") as source:
++                raw = source.read()
++            bg, fg = self._icon_layers("whytok", raw)
++            return {"background": bg, "foreground": fg, None: raw}
+         if not all(os.path.exists(os.path.join(folder, n + ".png")) for n in ("background", "foreground", "full")):
+             return None
+         from PIL import Image

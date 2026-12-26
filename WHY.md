@@ -1,4 +1,6 @@
-# WhyTok 0.1.0-alpha.1
+# WhyTok 0.1.0-alpha.2
+ 
+[Установка, диагностика и ограничения](INSTALL.md)
 
 Независимая модификация MargyT 2.5.2 от xenone-beta. Оригинальный автор MargyT — @narezany. Сохранены GPL и дополнительные условия. Сборка для Android находится на стадии проверки.
 
@@ -15,10 +17,10 @@
 
 ## Сборка из полных исходников
 
-Linux или WSL, JDK 17+, Python 3 с Pillow, интернет для инструментов, свой универсальный TikTok 47.9.3 arm64-v8a nodpi APK. В каталоге с build.sh выполните
+Linux или WSL, JDK 17+, Python 3 с Pillow, интернет для инструментов, свой универсальный TikTok 48.3.3 arm64-v8a + armeabi-v7a nodpi APK. В каталоге с build.sh выполните
 
 ```bash
-MARGYT_ART=1 bash build.sh /path/to/tiktok-47-9-3.apk
+bash build48.sh /path/to/tiktok-48-3-3.apk
 ```
 
 Результат ожидается в build/WhyTok.apk. Для собственных обновлений используйте постоянный закрытый ключ и параметры --keystore, --keystore-alias, переменные MARGYT_KEYSTORE_PASSWORD и параметры из python3 -m margyt --help. Не публикуйте ключ и сборки с отладочной подписью. Приложение сохраняет идентификатор пакета TikTok. Подпись оригинала несовместима с подписью мода.

@@ -18,7 +18,7 @@ src="$work/margyt"
 [[ "$(cat "$src/VERSION")" = 2.5.2 ]]
 (cd "$src" && git apply --check "$root/whytok.patch" && git apply "$root/whytok.patch")
 cp -R "$root/art" "$root/inject" "$root/tests" "$src/"
-cp "$root/whytok-badges.json" "$root/plugins.json" "$root/WHY.md" "$src/"
+cp "$root/INSTALL.md" "$root/check-dex.py" "$root/build48.sh" "$root/check-install.ps1" "$root/whytok-badges.json" "$root/plugins.json" "$root/WHY.md" "$src/"
 mv "$src/README.md" "$src/UPSTREAM.md"
 cp "$src/WHY.md" "$src/README.md"
 mv "$src" "$dest"

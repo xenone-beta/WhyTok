@@ -2,12 +2,12 @@
 +++ b/VERSION
 @@ -1 +1 @@
 -2.5.2
-+0.1.0-alpha.1
++0.1.0-alpha.2
 --- a/VERSION-LITE
 +++ b/VERSION-LITE
 @@ -1 +1 @@
 -0.1
-+0.1.0-alpha.1
++0.1.0-alpha.2
 --- a/VERSION-NAME
 +++ b/VERSION-NAME
 @@ -1 +1 @@
@@ -637,3 +637,62 @@
          if not all(os.path.exists(os.path.join(folder, n + ".png")) for n in ("background", "foreground", "full")):
              return None
          from PIL import Image
+@@ -1126,6 +1129,10 @@
+             if not counts:
+                 continue
+             apk.replace(name, patched)
++            extra_path = os.path.join(self.workspace, "patch", name + ".extra")
++            if os.path.isfile(extra_path):
++                with open(extra_path, "rb") as extra:
++                    apk.add(dexpatch.next_dex_name(apk.names()), extra.read())
+             patched_dex_count += 1
+             feature_hits["seekbar"] += counts.get("setSeekBarShowType (any owner)",0)
+             feature_hits["comment copy"] += sum(v for key,v in counts.items()
+--- a/margyt/dexcache.py
++++ b/margyt/dexcache.py
+@@ -254,6 +254,45 @@
+     answer = _sha(SHAPE.encode(), dex_sha.encode(), rules, os.environ.get("MARGYT_ART", "").encode(), _stamp(smali.jar),
+                   repr((smali.api, sorted(literals.items()),
+                         sorted(dexpatch.FOUND.items()))).encode("utf-8"))
++    # Newer universal APKs can ship less than 20 method references below
++    # the 16-bit index ceiling. Keep both outputs together, outside the
++    # one-output cache, and leave the primary dex in place.
++    overflow = os.path.join(job["workspace"], name + ".extra")
++    if os.path.exists(overflow):
++        os.unlink(overflow)
++    if name != "classes.dex" and int.from_bytes(dex[88:92], "little") >= 65400:
++        scratch = os.path.join(job["workspace"], name[:-4])
++        shutil.rmtree(scratch, ignore_errors=True)
++        os.makedirs(scratch)
++        try:
++            tree = _pieces(dex, dex_sha, smali, root, scratch)
++            room = os.path.join(scratch, "smali")
++            _copy(tree, room)
++            counts, _ = _rewrite(room, literals, dex)
++            if not counts:
++                return name, None, {}, "unchanged"
++            from pathlib import Path
++            units = sorted(Path(room).rglob("*.smali"))
++            extra = Path(scratch) / "extra"
++            # Move complete classes, preserving the original descriptors.
++            for path in units[::8]:
++                target = extra / path.relative_to(room)
++                target.parent.mkdir(parents=True, exist_ok=True)
++                path.rename(target)
++            main = os.path.join(job["workspace"], name + ".main")
++            smali.assemble(room, main)
++            smali.assemble(str(extra), overflow)
++            total = 0
++            for path in (main, overflow):
++                data = Path(path).read_bytes()
++                if dexpatch.dex_format(data) != dexpatch.dex_format(dex):
++                    raise RuntimeError("Split DEX format mismatch")
++                total += int.from_bytes(data[96:100], "little")
++            if total != int.from_bytes(dex[96:100], "little"):
++                raise RuntimeError("Split DEX class count mismatch")
++            return name, main, counts, "split for method index limit"
++        finally:
++            shutil.rmtree(scratch, ignore_errors=True)
+     answer_path = os.path.join(root, "a-%s.json" % answer)
+     try:
+         with open(answer_path, encoding="utf-8") as handle:

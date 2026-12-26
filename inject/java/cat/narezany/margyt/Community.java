@@ -4,13 +4,17 @@ import java.util.*;
 import java.util.regex.*;
 
 public final class Community {
-    public static final String VERSION = "0.1.0-alpha.2";
+    public static final String VERSION = "0.1.0-alpha.3";
     public static final String REPO = "xenone-beta/WhyTok";
     public static final String RELEASES = "https://api.github.com/repos/"+REPO+"/releases?per_page=100";
     public static final String BADGES = "https://raw.githubusercontent.com/"+REPO+"/main/whytok-badges.json";
     public enum Role { DEVELOPER, SUPPORTER }
     public enum Channel { STABLE, BETA, ALPHA }
     private final Map<String,Role> roles = new HashMap<>();
+
+    public static Community bundled() {
+        return new Community(Collections.singletonList("7660009298303566862"), Collections.<String>emptyList());
+    }
 
     public Community(Collection<String> developers, Collection<String> supporters) {
         add(developers, Role.DEVELOPER);

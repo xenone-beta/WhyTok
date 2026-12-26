@@ -9,7 +9,7 @@ import java.io.File;
 import org.json.*;
 
 final class WhyProfile {
-    private static volatile Community registry;
+    private static volatile Community registry=Community.bundled();
     private static final int ROW=0x7e0c0571;
     private static final java.util.WeakHashMap<LinearLayout,Boolean> visible=new java.util.WeakHashMap<>();
     static SharedPreferences prefs(Context c){ return c.getSharedPreferences(Margy.PREFS,0); }
@@ -37,7 +37,7 @@ final class WhyProfile {
     }
     static void start(Context c){
         Context app=c.getApplicationContext();
-        File file=new File(app.getFilesDir(),"why-roles.json");
+        File file=new File(app.getFilesDir(),"why-roles-v2.json");
         Handler h=new Handler(Looper.getMainLooper());
         h.post(new Runnable(){
             boolean first=true;

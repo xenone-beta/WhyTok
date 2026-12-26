@@ -4,6 +4,8 @@ import static cat.narezany.margyt.Community.newer;
 import java.util.*;
 class Check {
     public static void main(String[] args) {
+        assert Community.bundled().lookup("7660009298303566862")==Community.Role.DEVELOPER;
+        assert Community.bundled().lookup("7660009298303566863")==null;
         Community c=new Community(Arrays.asList("9007199254740993"),Arrays.asList("42"));
         assert c.lookup("9007199254740993")==Community.Role.DEVELOPER;
         assert c.lookup("42")==Community.Role.SUPPORTER;

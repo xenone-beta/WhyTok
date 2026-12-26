@@ -612,7 +612,7 @@
  SETTINGS_THEME = "Theme_DeviceDefault_Light_NoActionBar"
  
  # what a renamed provider authority ends in, so two mods of the same app can
-@@ -443,10 +443,7 @@
+@@ -443,10 +443,8 @@
          one thing it refuses to do -- so the emblem travels as bytes in a class
          instead, and is decoded once when it is first drawn.
          """
@@ -620,11 +620,12 @@
 -                              "ic_launcher_foreground.png")
 -        with open(source, "rb") as handle:
 -            png = base64.b64encode(handle.read()).decode("ascii")
-+        png = _thumbnail(self._default_icon_png())
++        source = self._default_icon_png()
++        png = _thumbnail(source)
          chunks = [png[at:at + 76] for at in range(0, len(png), 76)]
          body = "\n                    + ".join('"%s"' % chunk for chunk in chunks)
  
-@@ -778,6 +775,11 @@
+@@ -778,6 +776,11 @@
          if not artwork.DEFAULT_RASTER:
              return None
          folder = os.path.join(self.root, artwork.DEFAULT_RASTER)

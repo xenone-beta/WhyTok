@@ -2,12 +2,12 @@
 +++ b/VERSION
 @@ -1 +1 @@
 -2.5.2
-+0.1.0-alpha.4
++0.1.0-alpha.5
 --- a/VERSION-LITE
 +++ b/VERSION-LITE
 @@ -1 +1 @@
 -0.1
-+0.1.0-alpha.4
++0.1.0-alpha.5
 --- a/VERSION-NAME
 +++ b/VERSION-NAME
 @@ -1 +1 @@
@@ -15,7 +15,15 @@
 +First Light
 --- a/inject/java/cat/narezany/margyt/Account.java
 +++ b/inject/java/cat/narezany/margyt/Account.java
-@@ -168,6 +168,7 @@
+@@ -93,6 +93,7 @@
+             lookedAt = now;
+             activeId=numeric(uid) ? uid : null;
+             remember(KEY_ID, uid);
++            WhyPeople.observe(user,uid,true);
+             rememberProfile(user);
+             BioProof.recover();
+             if (uid != null && (!uid.equals(currentUserUid)
+@@ -168,6 +169,7 @@
          String clean = withoutPrivateUse(name).trim();
          if (clean.length() == 0 || clean.length() > 80) return;
          String handle = invokeString(model, "getUniqueId");
@@ -23,6 +31,27 @@
          if (handle != null) {
              handle = handle.trim();
              if (handle.startsWith("@")) handle = handle.substring(1);
+--- a/inject/java/cat/narezany/margyt/Ambient.java
++++ b/inject/java/cat/narezany/margyt/Ambient.java
+@@ -43,6 +43,7 @@
+     private static boolean running;
+ 
+     static boolean on() {
++        if(WhyEco.saving())return false;
+         int k = known;
+         if (k < 0) {
+             Context c = Margy.context();
+@@ -53,6 +54,10 @@
+         return k == 1;
+     }
+ 
++    static void suspendForPower(){
++        if(!running)return;
++        running=false;main.removeCallbacks(tick);main.post(Ambient::restore);
++    }
+     static void set(boolean value) {
+         known = value ? 1 : 0;
+         Context c = Margy.context();
 --- a/inject/java/cat/narezany/margyt/AppLock.java
 +++ b/inject/java/cat/narezany/margyt/AppLock.java
 @@ -642,7 +642,7 @@
@@ -46,15 +75,16 @@
              LikeColors.KEY,
 --- a/inject/java/cat/narezany/margyt/Badge.java
 +++ b/inject/java/cat/narezany/margyt/Badge.java
-@@ -58,6 +58,7 @@
+@@ -58,6 +58,8 @@
          // one of TikTok's own calls, and anything thrown here is thrown at
          // TikTok rather than at the mod
          try {
++            WhyPeople.observe(user,user.getUid(),false);
 +            WhyProfile.remember(user.getUniqueId(),user.getUid());
              return marked(name, user.getUid(), false);
          } catch (Throwable ignored) {
              return name;
-@@ -86,6 +87,7 @@
+@@ -86,6 +88,7 @@
          if (user == null) return null;
          String name = user.getNickname();
          try {
@@ -62,7 +92,7 @@
              return marked(name, user.getUid(), true);
          } catch (Throwable ignored) {
              return name;
-@@ -594,7 +596,7 @@
+@@ -594,7 +597,7 @@
                      PorterDuff.Mode.SRC_IN);
          }
  
@@ -71,7 +101,7 @@
          if (size <= 0) size = Math.round(14 * view.getResources().getDisplayMetrics().density);
  
          // as wide as it is tall only if the drawing is. Trimming a badge to
-@@ -643,7 +645,7 @@
+@@ -643,7 +646,7 @@
          }
          if (found.size() < 3) return;
          java.util.List<Badges.Badge> hidden = new java.util.ArrayList<>(found.subList(1, found.size()));
@@ -80,7 +110,7 @@
          if (size <= 0) size = Math.round(14 * view.getResources().getDisplayMetrics().density);
          DotsPicture picture = new DotsPicture(hidden);
          picture.setBounds(0, 0, size, size);
-@@ -846,7 +848,10 @@
+@@ -846,7 +849,10 @@
                  }
              }
              String head = badge.title != null && badge.title.length() > 0
@@ -92,7 +122,16 @@
              Popup.show(widget.getContext(), head, badge.text, badge.button,
                      large(widget, badge));
          }
-@@ -892,7 +897,8 @@
+@@ -868,7 +874,7 @@
+      * view never sees a click, and answers false everywhere else, so the name
+      * goes on behaving exactly as it did.
+      */
+-    private static void listen(TextView view) {
++    static void listen(TextView view) {
+         if (Boolean.TRUE.equals(view.getTag(LISTENING))) return;
+         try {
+             view.setTag(LISTENING, Boolean.TRUE);
+@@ -892,7 +898,8 @@
          @Override
          public int getSize(android.graphics.Paint paint, CharSequence text, int start, int end,
                             android.graphics.Paint.FontMetricsInt fm) {
@@ -102,7 +141,7 @@
          }
  
          @Override
-@@ -901,7 +907,11 @@
+@@ -901,7 +908,11 @@
              Drawable d = getDrawable();
              drawnLeft = x + gap;
              drawnRight = drawnLeft + (d != null ? d.getBounds().width() : 0);
@@ -325,7 +364,7 @@
                  Diary.note("date copy: " + error);
 --- a/inject/java/cat/narezany/margyt/DateOverlay.java
 +++ b/inject/java/cat/narezany/margyt/DateOverlay.java
-@@ -1,85 +1,95 @@
+@@ -1,85 +1,111 @@
  package cat.narezany.margyt;
 -import android.view.View;import android.view.ViewGroup;import android.view.ViewTreeObserver;import android.widget.TextView;import java.lang.ref.WeakReference;
 -/** Use TikTok 47.2.41's own postTimeView. There is no floating duplicate. */
@@ -355,6 +394,17 @@
 +    private static DateInfo.Data item;
 +    private static int retries,budget;
 +    private static final Runnable next=DateOverlay::update;
++    private static final class Exact extends ClickableSpan {
++        private final DateInfo.Data data;
++        Exact(DateInfo.Data value){data=value;}
++        public void onClick(View v){
++            if(v==label.get() && item==data && v.isAttachedToWindow())DateInfo.show(v.getContext(),data);
++        }
++        public void updateDrawState(TextPaint p){p.setUnderlineText(false);}
+     }
+-    private static void chooseVisible(){long now=android.os.SystemClock.uptimeMillis();if(now-chosenAt<250)return;chosenAt=now;View root=watched.get();if(root==null)return;android.graphics.Rect rect=new android.graphics.Rect();View best=null;String text=null;int area=0;
+-        for(java.util.Map.Entry<WeakReference<View>,String> entry:candidates.entrySet()){View v=entry.getKey().get();if(v==null||v.getRootView()!=root||!v.isShown()||!v.isAttachedToWindow()||!v.getGlobalVisibleRect(rect))continue;int size=rect.width()*rect.height();if(size>area){area=size;best=v;text=entry.getValue();}}
+-        if(best!=null&&best!=source.get()){TextView old=label.get();if(old!=null)restore(old);removeFallback();label=new WeakReference<>(null);source=new WeakReference<>(best);date=text;searched=0;}
 +    private static final class Age extends RelativeSizeSpan {Age(){super(.79f);}}
 +    private static CharSequence plain(TextView v){
 +        CharSequence text=v.getText();
@@ -365,9 +415,10 @@
 +        }
 +        return text;
      }
--    private static void chooseVisible(){long now=android.os.SystemClock.uptimeMillis();if(now-chosenAt<250)return;chosenAt=now;View root=watched.get();if(root==null)return;android.graphics.Rect rect=new android.graphics.Rect();View best=null;String text=null;int area=0;
--        for(java.util.Map.Entry<WeakReference<View>,String> entry:candidates.entrySet()){View v=entry.getKey().get();if(v==null||v.getRootView()!=root||!v.isShown()||!v.isAttachedToWindow()||!v.getGlobalVisibleRect(rect))continue;int size=rect.width()*rect.height();if(size>area){area=size;best=v;text=entry.getValue();}}
--        if(best!=null&&best!=source.get()){TextView old=label.get();if(old!=null)restore(old);removeFallback();label=new WeakReference<>(null);source=new WeakReference<>(best);date=text;searched=0;}
+-    private static void removeFallback(){ViewGroup group=fallbackParent.get();if(group!=null&&fallback.get()!=null){group.removeView(fallback.get());group.setPadding(group.getPaddingLeft(),group.getPaddingTop(),group.getPaddingRight(),fallbackBottom);}fallback=new WeakReference<>(null);fallbackParent=new WeakReference<>(null);}
+-    private static TextView fallback(View cell){if(!(cell instanceof android.widget.FrameLayout)||cell.getTag(0x7e0d0334)==null)return null;if(fallback.get()!=null&&fallbackParent.get()==cell)return fallback.get();
+-        removeFallback();android.widget.FrameLayout group=(android.widget.FrameLayout)cell;fallbackBottom=group.getPaddingBottom();int height=(int)Math.ceil(16*group.getResources().getDisplayMetrics().density);group.setPadding(group.getPaddingLeft(),group.getPaddingTop(),group.getPaddingRight(),fallbackBottom+height);
+-        TextView view=new TextView(group.getContext());view.setTextSize(11);view.setTextColor(0xffffffff);view.setShadowLayer(2,0,1,0x99000000);view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);android.widget.FrameLayout.LayoutParams lp=new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,height);lp.gravity=android.view.Gravity.BOTTOM|android.view.Gravity.LEFT;lp.leftMargin=group.getPaddingLeft();lp.bottomMargin=fallbackBottom;group.addView(view,lp);fallback=new WeakReference<>(view);fallbackParent=new WeakReference<>(group);return view;
 +    private static boolean matches(TextView t){
 +        CharSequence text=plain(t);
 +        if(text.length()>120||text.length()==0)return false;
@@ -380,10 +431,11 @@
 +        if(s.startsWith("@"))s=s.substring(1);
 +        return !s.isEmpty()&&(s.equals(item.author)||s.equalsIgnoreCase(item.handle));
      }
--    private static void removeFallback(){ViewGroup group=fallbackParent.get();if(group!=null&&fallback.get()!=null){group.removeView(fallback.get());group.setPadding(group.getPaddingLeft(),group.getPaddingTop(),group.getPaddingRight(),fallbackBottom);}fallback=new WeakReference<>(null);fallbackParent=new WeakReference<>(null);}
--    private static TextView fallback(View cell){if(!(cell instanceof android.widget.FrameLayout)||cell.getTag(0x7e0d0334)==null)return null;if(fallback.get()!=null&&fallbackParent.get()==cell)return fallback.get();
--        removeFallback();android.widget.FrameLayout group=(android.widget.FrameLayout)cell;fallbackBottom=group.getPaddingBottom();int height=(int)Math.ceil(16*group.getResources().getDisplayMetrics().density);group.setPadding(group.getPaddingLeft(),group.getPaddingTop(),group.getPaddingRight(),fallbackBottom+height);
--        TextView view=new TextView(group.getContext());view.setTextSize(11);view.setTextColor(0xffffffff);view.setShadowLayer(2,0,1,0x99000000);view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);android.widget.FrameLayout.LayoutParams lp=new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,height);lp.gravity=android.view.Gravity.BOTTOM|android.view.Gravity.LEFT;lp.leftMargin=group.getPaddingLeft();lp.bottomMargin=fallbackBottom;group.addView(view,lp);fallback=new WeakReference<>(view);fallbackParent=new WeakReference<>(group);return view;
+-    static void bind(View view,String text){bind(view,text,null);}
+-    static void bind(View view,String text,String author){
+-        detach();source=new WeakReference<>(view);date=text;searched=0;
+-        if(view==null || text==null)return;
+-        view.post(()->{if(source.get()==view)resume(view.getRootView());});
 +    private static TextView find(View v,int depth){
 +        if(v==null||depth>12||--budget<0||v.getVisibility()!=View.VISIBLE)return null;
 +        if(v instanceof TextView&&!(v instanceof android.widget.EditText)&&matches((TextView)v))return (TextView)v;
@@ -393,16 +445,11 @@
 +        }
 +        return null;
      }
--    static void bind(View view,String text){bind(view,text,null);}
--    static void bind(View view,String text,String author){
--        detach();source=new WeakReference<>(view);date=text;searched=0;
--        if(view==null || text==null)return;
--        view.post(()->{if(source.get()==view)resume(view.getRootView());});
+-    /** Reconnect after the window returns or its ViewTreeObserver was replaced. */
 +    private static void restore(){
 +        TextView t=label.get();label.clear();
 +        if(t!=null){CharSequence old=plain(t);if(old.length()!=t.length())t.setText(old,TextView.BufferType.SPANNABLE);}
-     }
--    /** Reconnect after the window returns or its ViewTreeObserver was replaced. */
++    }
 +    static void bind(View v,DateInfo.Data post){
 +        ui.removeCallbacks(next);restore();item=post;anchor=new WeakReference<>(v);retries=0;
 +        if(v!=null&&post!=null)ui.post(next);
@@ -479,17 +526,25 @@
 +        long now=System.currentTimeMillis()/1000L;
 +        String age=WhyRelease.age(item.seconds,now);
 +        if(age==null){restore();return;}
++        boolean exact=WhyProfile.prefs(t.getContext()).getBoolean("why_exact",false);
++        if(exact)age=new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm:ss",java.util.Locale.ROOT).format(new java.util.Date(item.seconds*1000L));
 +        CharSequence base=plain(t);String suffix="  ·  "+age;
 +        if(!(base.toString()+suffix).contentEquals(t.getText())){
 +            SpannableStringBuilder b=new SpannableStringBuilder(base);int n=b.length();b.append(suffix);
 +            b.setSpan(new Age(),n,b.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
++            b.setSpan(new Exact(item),n,b.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
++            Badge.listen(t);
 +            b.setSpan(new ForegroundColorSpan((t.getCurrentTextColor()&0xffffff)|0xc9000000),n,b.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 +            t.setText(b,TextView.BufferType.SPANNABLE);
 +        }
 +        retries=0;
 +        long diff=Math.max(0,now-item.seconds);
 +        long step=diff<60?1:diff<3600?60:diff<86400?3600:86400;
-+        if(diff<=604800)ui.postDelayed(next,Math.min(60000,(step-diff%step)*1000));
++        if(exact||diff>604800)return;
++        long delay=(step-diff%step)*1000;
++        if(diff==604800)delay=1000;
++        if(WhyEco.saving() && diff<60)delay=Math.min(10000L,(60-diff)*1000);
++        ui.postDelayed(next,Math.min(delay,WhyEco.saving()?3600000L:300000L));
      }
 -    private static void restore(TextView row){if(tapped){row.setOnClickListener(null);row.setClickable(wasClickable);tapped=false;}if(!applied)return;if(date!=null && row.getText()!=null && date.contentEquals(row.getText()))row.setText(original);row.setAlpha(alpha);row.setVisibility(visibility);applied=false;}
 -    private static void detach(){removeFallback();TextView row=label.get();if(row!=null)restore(row);ViewTreeObserver root=tree.get();if(root!=null && observer!=null && root.isAlive())root.removeOnPreDrawListener(observer);tree=new WeakReference<>(null);observer=null;label=new WeakReference<>(null);watched=new WeakReference<>(null);}
@@ -630,6 +685,16 @@
                  .append(", plugin api ").append(cat.narezany.margyt.plugin.MargyPlugin.API).append('\n');
          out.append("Android ").append(android.os.Build.VERSION.SDK_INT).append(", account ").append(Account.liveId()).append('\n');
          Activity now = Screen.now();
+--- a/inject/java/cat/narezany/margyt/DevicePerformance.java
++++ b/inject/java/cat/narezany/margyt/DevicePerformance.java
+@@ -74,6 +74,6 @@
+     }
+ 
+     static int previewEdge() {
+-        return limited(Margy.context()) ? 480 : 720;
++        return WhyEco.ram()?360:limited(Margy.context()) ? 480 : 720;
+     }
+ }
 --- a/inject/java/cat/narezany/margyt/Diagnostics.java
 +++ b/inject/java/cat/narezany/margyt/Diagnostics.java
 @@ -39,7 +39,7 @@
@@ -829,6 +894,16 @@
                      default:
                          return null;
                  }
+--- a/inject/java/cat/narezany/margyt/LiveGlass.java
++++ b/inject/java/cat/narezany/margyt/LiveGlass.java
+@@ -48,6 +48,7 @@
+             + "return srcOver(half4(foreground_color_premultiplied),img.eval(uv));}\n";
+ 
+     static boolean available() {
++        if(WhyEco.saving())return false;
+         // the live glass reads what is under it every frame: a weak phone keeps the plain frosted look
+         return android.os.Build.VERSION.SDK_INT >= 31 && !DevicePerformance.limited(Margy.context()) && !CommentStyle.anyOpen();
+     }
 --- a/inject/java/cat/narezany/margyt/Loading.java
 +++ b/inject/java/cat/narezany/margyt/Loading.java
 @@ -43,19 +43,7 @@
@@ -1149,6 +1224,45 @@
 +        /* Keep native TikTok surfaces. */
      }
  }
+--- a/inject/java/cat/narezany/margyt/MemoryGuard.java
++++ b/inject/java/cat/narezany/margyt/MemoryGuard.java
+@@ -22,7 +22,7 @@
+     static long heapMb() { return Runtime.getRuntime().maxMemory() / (1024 * 1024); }
+ 
+     /** A small heap: caches stay at a quarter of their usual size. */
+-    static boolean tight() { return heapMb() < 256; }
++    static boolean tight() { return WhyEco.ram() || heapMb() < 256; }
+ 
+     /** A cache budget in bytes: the usual one, or a quarter of it on a small heap. */
+     static int budget(int usual) { return tight() ? usual / 4 : usual; }
+@@ -101,6 +101,7 @@
+             FriendAvatars.trimMemory();
+             Launcher.trimMemory();
+             Frames.trimMemory();
++            WhyPeople.trim();
+             Party.trimMemory();
+             LikeCake.trimMemory();
+             Diary.note("memory: caches emptied (" + why + ")");
+--- a/inject/java/cat/narezany/margyt/Motion.java
++++ b/inject/java/cat/narezany/margyt/Motion.java
+@@ -97,6 +97,7 @@
+     }
+ 
+     static boolean enabled(Context context) {
++        if(WhyEco.saving())return false;
+         try {
+             if (Build.VERSION.SDK_INT >= 26) return ValueAnimator.areAnimatorsEnabled();
+             return Settings.Global.getFloat(context.getContentResolver(),
+--- a/inject/java/cat/narezany/margyt/MotionBlur.java
++++ b/inject/java/cat/narezany/margyt/MotionBlur.java
+@@ -35,6 +35,7 @@
+     private static int strength = -1;
+ 
+     static boolean on() {
++        if(WhyEco.saving())return false;
+         if (on == null) {
+             Context c = Margy.context();
+             if (c == null) return false;
 --- a/inject/java/cat/narezany/margyt/NavBar.java
 +++ b/inject/java/cat/narezany/margyt/NavBar.java
 @@ -127,14 +127,7 @@
@@ -1399,7 +1513,37 @@
      }
 --- a/inject/java/cat/narezany/margyt/ProfileVerdict.java
 +++ b/inject/java/cat/narezany/margyt/ProfileVerdict.java
-@@ -89,6 +89,7 @@
+@@ -33,6 +33,18 @@
+     private static final Map<View, WeakReference<Object>> owners = new WeakHashMap<>();
+     private static final Map<Class<?>, Method[]> roads = new java.util.HashMap<>();
+ 
++    static void fallbackCard(LinearLayout fallback,String uid){
++        View view=fallback;
++        for(int i=0;i<10&&view!=null;i++){
++            synchronized(owners){
++                if(owners.containsKey(view)&&view instanceof LinearLayout){
++                    view.setTag(0x7e0c0576,uid);WhyPeople.render((LinearLayout)view,uid);return;
++                }
++            }
++            view=view.getParent() instanceof View?(View)view.getParent():null;
++        }
++        WhyPeople.render(fallback,uid);
++    }
+     static void bind(Object component, View view) {
+         // The rows hang in the container's own column, which is not always the view the
+         // component was handed: that one can be a frame round it. The column is found by
+@@ -85,10 +97,17 @@
+             Object component = held == null ? null : held.get();
+             if (component == null) return;
+             LinearLayout block = (LinearLayout) view;
+-            String uid = uid(component);
++            Object user=profileUser(component);
++            String uid=NativeRead.uid(user);
++            WhyPeople.observe(user,uid,true);
++            String displayUid=uid;
++            if(Account.numeric(uid))block.setTag(0x7e0c0576,null);
++            else if(block.getTag(0x7e0c0576) instanceof String)displayUid=(String)block.getTag(0x7e0c0576);
++            WhyPeople.render(block,displayUid);
              Badges.Verdict verdict = Badges.verdict(uid);
              ground = Md3.behind(block);
              Frames.profile(block, uid, ink());
@@ -1407,7 +1551,7 @@
              ProfileJoined.show(block, uid, ink());
              ProfileTrack.show(block, uid, ink());
              PresentsTab.attach(block, uid, ink());
-@@ -156,6 +157,10 @@
+@@ -156,6 +175,10 @@
  
      /** The account the profile shows: component → its view model → the user on it → the user's id. */
      private static String uid(Object component) {
@@ -1418,7 +1562,7 @@
          Method[] road;
          synchronized (roads) { road = roads.get(component.getClass()); }
          try {
-@@ -168,8 +173,7 @@
+@@ -168,8 +191,7 @@
              if (road[0] == null || road[1] == null) return null;
              Object vm = road[0].invoke(component);
              Object user = vm == null ? null : road[1].invoke(vm);
@@ -1587,7 +1731,7 @@
      }
  
      @Override protected void onPause(){
-@@ -740,6 +689,70 @@
+@@ -740,6 +689,95 @@
      }
  
      // --------------------------------------------------------- the screen
@@ -1597,9 +1741,13 @@
 +        list.addView(actionRow(icon, groupName(group), null, () -> openGroup(group)));
 +    }
 +
++    void whyRefresh(){
++        gradientSlot=0;gradientColours=null;built=null;skin=Skin.forSettings(this);dressTheWindow();rebuild();
++    }
 +    private void whyHome() {
 +        column.addView(section("Аккаунт"));
 +        LinearLayout account = card();
++        account.addView(actionRow("account_circle","Мой WhyTok","Оформление и статус",()->WhyPeople.editor(this)));
 +        menuGroup(account, "person", 2);
 +        menuGroup(account, "lock", 9);
 +        menuGroup(account, "notifications", 7);
@@ -1615,6 +1763,21 @@
 +                on -> { DevicePerformance.setLight(on); rebuild(); }));
 +        column.addView(wrap(content));
 +
++        column.addView(section("Экономия ресурсов"));
++        LinearLayout economy=card();
++        economy.addView(liveToggleRow("speed","Экономия батареи",WhyEco.has(WhyEco.POWER,false),
++            on->WhyEco.set(this,WhyEco.POWER,on)));
++        economy.addView(line());
++        economy.addView(liveToggleRow("schedule","Следовать энергосбережению Android",WhyEco.has(WhyEco.AUTO,false),
++            on->WhyEco.set(this,WhyEco.AUTO,on)));
++        economy.addView(line());
++        economy.addView(liveToggleRow("tune","Экономия оперативной памяти",WhyEco.ram(),
++            on->WhyEco.set(this,WhyEco.RAM,on)));
++        economy.addView(line());
++        economy.addView(actionRow("info","Что меняется",null,()->new android.app.AlertDialog.Builder(this)
++            .setTitle("Экономия ресурсов").setMessage("Батарея — меньше анимаций, без живого размытия и подсветки видео. Проверка обновлений раз в три часа.\n\nАвтоматический режим учитывает энергосбережение Android при возврате в приложение. Ручной режим имеет приоритет.\n\nПамять — меньше кэши изображений и профилей. Кэши очищаются после ухода в фон. Часть изменений вступит в силу после перезапуска.")
++            .setPositiveButton("Понятно",null).show()));
++        column.addView(wrap(economy));
 +        column.addView(section("WhyTok"));
 +        column.addView(whyPanel());
 +        column.addView(wrap(actionRow("link","@WhyTokMod", "Telegram", () -> open("https://t.me/WhyTokMod"))));
@@ -1644,10 +1807,16 @@
 +            panel.addView(actionRow("edit","Разработчик","Опубликовать обновление",()->Updater.editor(this)));
 +        }
 +        panel.addView(line());
++        panel.addView(liveToggleRow("account_circle","Показывать профили WhyTok",WhyEco.profiles(),
++            on->WhyEco.set(this,"why_people",on)));
++        panel.addView(line());
 +        panel.addView(liveToggleRow("person","TikTok ID в профиле",p.getBoolean("why_uid",true),
 +            on->p.edit().putBoolean("why_uid",on).apply()));
 +        panel.addView(line());
-+        panel.addView(liveToggleRow("schedule","Время публикации рядом с автором",Dates.isEnabled(),Dates::setEnabled));
++        panel.addView(liveToggleRow("schedule","Время публикации рядом с автором",Dates.isEnabled(),on->{Dates.setEnabled(on);if(!on){p.edit().putBoolean("why_exact",false).apply();rebuildAfterSwitchAnimation();}}));
++        panel.addView(line());
++        panel.addView(liveToggleRow("schedule","Всегда показывать дату и время",p.getBoolean("why_exact",false),
++            on->{p.edit().putBoolean("why_exact",on).apply();if(on)Dates.setEnabled(true);DateOverlay.update();rebuildAfterSwitchAnimation();}));
 +        panel.addView(line());
 +        panel.addView(liveToggleRow("timeline","Сохранять историю на устройстве",p.getBoolean("why_history",false),
 +            on->p.edit().putBoolean("why_history",on).apply()));
@@ -1658,7 +1827,7 @@
  
      private void rebuild() {
          final int previousScroll = page == null ? 0 : page.getScrollY();
-@@ -769,27 +782,13 @@
+@@ -769,27 +807,13 @@
          heroView = null;
          if (dock != null) { root.removeView(dock); dock = null; dockShown = false; }
          if (floatingSearch != null) { root.removeView(floatingSearch); floatingSearch = null; }
@@ -1691,7 +1860,7 @@
              donatePage();
              showRestartBar();
              return;
-@@ -831,31 +830,15 @@
+@@ -831,35 +855,26 @@
          }
          Shelf open = shelf(settingsPage);
          if (open != null && open.group != settingsGroup) { settingsPage = null; open = null; }
@@ -1719,6 +1888,7 @@
 -            if (row instanceof LinearLayout) info((LinearLayout) row, Local.of("Облегчает мод для слабых телефонов. Стекло и Fluent рисуются без живого размытия, градиент Вайс-Сити становится ровным цветом, выключаются вращение аватарок, размытие движения и анимации интерфейса, а Ambient и поиск рекламы по звуку по умолчанию выключены.\n\nНа телефонах, которые умеют только 32 бита, режим включён сам, но его можно выключить. Часть изменений применится после перезапуска."));
 -            column.addView(wrap(performance));
 -            column.addView(versions());
++            if(WhyEco.ram()){built=null;sectionTargets.clear();settingTargets.clear();disclosureBodies.clear();disclosureArrows.clear();}
 +            whyHome();
              showRestartBar();
 -            // the pages are built while this one is looked at, so the first one opened comes at once
@@ -1727,7 +1897,17 @@
              return;
          }
  
-@@ -877,10 +860,6 @@
+         final int contentStart = column.getChildCount();
++        if(!searching && settingsGroup!=0 && open==null){
++            if(WhyEco.ram()){
++                built=null;sectionTargets.clear();settingTargets.clear();disclosureBodies.clear();disclosureArrows.clear();
++            }
++            showShelfOverview(contentStart);showRestartBar();return;
++        }
+         if (built != null) {
+             for (View page : built) {
+                 if (page.getParent() instanceof ViewGroup) ((ViewGroup) page.getParent()).removeView(page);
+@@ -877,45 +892,16 @@
              java.util.List<Found> index = harvest(contentStart);
              while (column.getChildCount() > contentStart) column.removeViewAt(contentStart);
              searchResults(index);
@@ -1737,8 +1917,11 @@
 -            }
              return;
          }
-         if (settingsGroup != 0 && open == null) showShelfOverview(contentStart);
-@@ -890,32 +869,8 @@
+-        if (settingsGroup != 0 && open == null) showShelfOverview(contentStart);
+-        else filterGroup(contentStart);
++        filterGroup(contentStart);
+ 
+         showRestartBar();
      }
  
      private void showShelfOverview(int contentStart) {
@@ -1773,7 +1956,7 @@
      }
  
      /**
-@@ -935,41 +890,10 @@
+@@ -935,41 +921,18 @@
          // 2.3.0: the accent is part of the theme now -- a ready theme brings its own, "own colours" has an accent row,
          // and the wallpaper switch takes the accent from the wallpaper with the rest; a separate page left them apart
  
@@ -1814,10 +1997,18 @@
          LinearLayout theme = card();
 +        theme.addView(actionRow("tune","Стиль окон",Design.name(),this::chooseDesign));
 +        theme.addView(line());
++        theme.addView(actionRow("share","Экспорт темы",".wtheme",()->WhyThemes.choose(this,true)));
++        theme.addView(line());
++        theme.addView(actionRow("download","Импорт темы",null,()->WhyThemes.choose(this,false)));
++        if(WhyProfile.prefs(this).contains(WhyThemes.BEFORE)){
++            theme.addView(line());
++            theme.addView(actionRow("restore","Отменить импорт темы",null,()->WhyThemes.undo(this)));
++        }
++        theme.addView(line());
          final SettingsPictures.Black black = new SettingsPictures.Black(this, skin, Themes.amoledChosen() && Themes.isDark());
          theme.addView(black);
          theme.addView(liveToggleRow("contrast", Text.AMOLED, Themes.amoledChosen() && Themes.isDark(), on -> {
-@@ -1027,29 +951,6 @@
+@@ -1027,29 +990,6 @@
  
          column.addView(section(NICK_FONT));
          column.addView(fontsCard());
@@ -1847,7 +2038,7 @@
  
          column.addView(section(Text.ACCOUNT));
          LinearLayout account = card();
-@@ -1312,35 +1213,6 @@
+@@ -1312,35 +1252,6 @@
                  this::pickResetGroup));
          column.addView(wrap(backup));
  
@@ -1883,7 +2074,7 @@
          column.addView(section(Text.STREAKS));
          LinearLayout streaks = card();
          final SettingsArt.Chat chat = new SettingsArt.Chat(this, skin);
-@@ -1411,8 +1283,8 @@
+@@ -1411,8 +1322,8 @@
          }
          column.addView(wrap(protection));
  
@@ -1894,7 +2085,7 @@
  
          column.addView(section(Text.UPDATE));
          LinearLayout updates = card();
-@@ -1420,20 +1292,10 @@
+@@ -1420,20 +1331,10 @@
                  Updater.newer() ? Text.UPDATE_THERE_IS + " " + Updater.latest() : null,
                  () -> Updater.check(this, true)));
          updates.addView(line());
@@ -1917,7 +2108,7 @@
          column.addView(wrap(updates));
  
          column.addView(section(Text.DIAGNOSTICS));
-@@ -1446,7 +1308,7 @@
+@@ -1446,7 +1347,7 @@
          diagnostics.addView(quiet(Local.of("Нужно, только если присылаешь отчёт о лагах. Пока включено, немного тратит батарею.")));
          diagnostics.addView(line());
          diagnostics.addView(actionRow("article", Text.COPY_DIAGNOSTICS, null,
@@ -1926,7 +2117,7 @@
                          ? Diagnostics.fullReport() : Diagnostics.report())));
          column.addView(wrap(diagnostics));
  
-@@ -1459,75 +1321,6 @@
+@@ -1459,75 +1360,6 @@
          }
          if (DevMode.isOn()) addDeveloperRows(diary);
          column.addView(wrap(diary));
@@ -2002,7 +2193,7 @@
  
          // from LotusTok (@saintcursed), with the ghost and long comments from the TT Extras plugin
          // the interface editor is held back until it is reliable: built, not shown
-@@ -1954,26 +1747,6 @@
+@@ -1954,26 +1786,6 @@
       * been asked. Somebody who opens the settings twenty times should be left
       * alone after the first answer.
       */
@@ -2029,7 +2220,7 @@
      private void tookFree(boolean ok, String trouble) {
          if (needsProof(ok, trouble)) return;
          Screen.say(ok ? Text.FREE_BADGE_GOT : Text.MINE_TOO_OFTEN);
-@@ -1989,37 +1762,10 @@
+@@ -1989,37 +1801,10 @@
          LinearLayout box = new LinearLayout(this);
          box.setOrientation(LinearLayout.VERTICAL);
          box.setPadding(dp(16), 0, dp(16), 0);
@@ -2068,7 +2259,7 @@
          int tile = skin.card;
          int tonal = Design.m3TonalContainer(skin), onTonal = Design.m3OnTonalContainer(skin);
          LinearLayout hero = new LinearLayout(this);
-@@ -2047,7 +1793,7 @@
+@@ -2047,7 +1832,7 @@
          nickAt.topMargin = dp(10);
          hero.addView(nick, nickAt);
          box.addView(hero);
@@ -2077,7 +2268,7 @@
          java.util.List<String[]> choices = new java.util.ArrayList<>();
          choices.add(new String[]{"", Local.of("Обычный")});
          for (NickFonts.Font font : NickFonts.all()) choices.add(new String[]{font.id, font.title});
-@@ -2116,15 +1862,7 @@
+@@ -2116,15 +1901,7 @@
                  markAt.rightMargin = dp(10);
                  cell.addView(mark, markAt);
              }
@@ -2093,7 +2284,7 @@
                  if (id.equals(NickFonts.mineWorn())) return;
                  NickFonts.wear(id, (ok, trouble) -> {
                      if (needsProof(ok, trouble)) return;
-@@ -2151,11 +1889,8 @@
+@@ -2151,11 +1928,8 @@
          tall.topMargin = dp(12);
          tall.bottomMargin = dp(8);
          card.addView(large, tall);
@@ -2107,7 +2298,7 @@
          final java.util.List<M3Switch> toggles = new java.util.ArrayList<>();
          for (final String id : held) {
              Frames.Frame frame = Frames.byId(id);
-@@ -2192,7 +1927,7 @@
+@@ -2192,7 +1966,7 @@
              row.setOnClickListener(v -> toggle.performClick());
              card.addView(row);
          }
@@ -2116,7 +2307,7 @@
          return card;
      }
  
-@@ -2442,11 +2177,6 @@
+@@ -2442,11 +2216,6 @@
  
      private LinearLayout gradientCard() {
          LinearLayout card = card();
@@ -2128,7 +2319,7 @@
          if (gradientColours == null) gradientColours = Gradient.starting();
          if (gradientSlot >= gradientColours.size()) gradientSlot = 0;
  
-@@ -2486,7 +2216,7 @@
+@@ -2486,7 +2255,7 @@
                      Popup.show(this, Text.GRADIENT,
                              ok ? Text.GRADIENT_SAVED : trouble, Text.TEST_CLOSE);
                  })));
@@ -2137,7 +2328,7 @@
          return card;
      }
  
-@@ -2571,11 +2301,7 @@
+@@ -2571,11 +2340,7 @@
       * copy this, write there.
       */
      private void donatePage() {
@@ -2150,7 +2341,7 @@
          LinearLayout pay = card();
          pay.addView(linkRow("star", Text.YOOMONEY, Text.YOOMONEY_NOTE, YOOMONEY));
          pay.addView(line());
-@@ -2586,18 +2312,7 @@
+@@ -2586,18 +2351,7 @@
          pay.addView(linkRow("star", Text.STARS, Text.STARS_NOTE, STARS));
          column.addView(wrap(pay));
  
@@ -2170,7 +2361,7 @@
      }
  
      private void rebuildAfterSwitchAnimation() {
-@@ -2800,9 +2515,6 @@
+@@ -2800,9 +2554,6 @@
              prove.addView(proveRow());
              column.addView(wrap(prove));
          }
@@ -2180,7 +2371,7 @@
          column.addView(wrap(getCard("margyid",
                  Local.of("Привязать аккаунт TikTok к Margy ID. Единый аккаунт для сервисов Margy, значок выдаётся сразу после привязки."),
                  Local.of("Привязать к Margy ID"), this::openMargyId)));
-@@ -2840,7 +2552,7 @@
+@@ -2840,7 +2591,7 @@
              return;
          }
          final Panel panel = Panel.with(this, skin, Local.of("Код из Margy Chat"));
@@ -2189,7 +2380,7 @@
          final android.widget.EditText code = panel.field("ABC123");
          code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
          code.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(6), new android.text.InputFilter.AllCaps()});
-@@ -3316,7 +3028,7 @@
+@@ -3316,7 +3067,7 @@
              Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
              intent.addCategory(Intent.CATEGORY_OPENABLE);
              intent.setType("application/json");
@@ -2198,7 +2389,7 @@
              startActivityForResult(intent, CREATE_BACKUP);
          } catch (Throwable error) {
              Toast.makeText(this, String.valueOf(error), Toast.LENGTH_LONG).show();
-@@ -4398,54 +4110,17 @@
+@@ -4398,54 +4149,17 @@
       * by a lobe, when it is on; anything else is a tonal shape that stays put.
       */
      private View icon(String name, boolean toggle, int sizeDp) {
@@ -2264,7 +2455,7 @@
      }
  
      private Bitmap pictureFor(String name) {
-@@ -4663,7 +4338,7 @@
+@@ -4663,7 +4377,7 @@
              shown.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);shown.setPadding(dp(8), 0, dp(6), 0);
              row.addView(shown);
          }
@@ -2273,7 +2464,7 @@
              ImageView chevron = new ImageView(this);
              chevron.setImageDrawable(SettingsGlyph.make("chevron_right", skin.muted()));
              row.addView(chevron, new LinearLayout.LayoutParams(dp(24), dp(24)));
-@@ -4686,7 +4361,7 @@
+@@ -4686,7 +4400,7 @@
          // than moving the name into print nobody reads
          // a named update reads "MargyT Fun Update (2.2.1)": a name is easier to remember than numbers
          String mod = Version.NAME.length() > 0 ? Version.NAME + " (" + Version.MOD + ")" : Version.MOD;
@@ -2282,7 +2473,15 @@
                  + (Version.LITE ? " beta  ·  TikTok Lite " : "  ·  TikTok ") + Version.TIKTOK
                  + "\n" + Text.MADE_BY);
          view.setTextColor(skin.muted());
-@@ -5205,7 +4880,7 @@
+@@ -4937,6 +4651,7 @@
+         Uri source = data.getData();
+         if (source == null) return;
+ 
++        if(request==WhyThemes.SAVE||request==WhyThemes.LOAD){WhyThemes.result(this,request,source);return;}
+         if (request == CREATE_BACKUP) {
+             Screen.progress(Text.BACKUP_WRITING, 0);
+             Net.away("backup", () -> {
+@@ -5205,7 +4920,7 @@
          into.addView(actionRow("tune", Text.DEV_FLAGS, Text.DEV_FLAGS_NOTE, this::showFlags));
          into.addView(line());
          into.addView(actionRow("article", Text.DEV_FULL_REPORT, Text.DEV_FULL_NOTE,
@@ -2291,7 +2490,7 @@
          into.addView(line());
          into.addView(toggleRow("tune", Text.DEV_SWITCH, true, on -> {
              if (!on) {
-@@ -5692,12 +5367,12 @@
+@@ -5692,12 +5407,12 @@
  
      private void copyDiary() {
          try {
@@ -2306,7 +2505,7 @@
              Toast.makeText(this, Text.COPIED, Toast.LENGTH_SHORT).show();
          } catch (Throwable error) {
              Toast.makeText(this, String.valueOf(error), Toast.LENGTH_LONG).show();
-@@ -5710,42 +5385,15 @@
+@@ -5710,42 +5425,15 @@
          LinearLayout bar = new LinearLayout(this);
          bar.setOrientation(LinearLayout.HORIZONTAL);
          bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -2358,7 +2557,7 @@
          return bar;
      }
  
-@@ -5790,52 +5438,20 @@
+@@ -5790,52 +5478,20 @@
      private boolean searchOpen;
  
      private View title(String text) {
@@ -2425,7 +2624,7 @@
      }
  
      /**
-@@ -5844,7 +5460,7 @@
+@@ -5844,7 +5500,7 @@
       * and the results are real shortcuts into matching setting groups.
       */
      private View searchBox() {
@@ -2434,7 +2633,7 @@
              final boolean open = searchOpen || searchQuery.length() > 0;
              ImageView button = new ImageView(this);
              button.setImageDrawable(open ? SettingsGlyph.make("close", skin.text) : new Expressive.Magnifier(skin.text));
-@@ -6133,7 +5749,7 @@
+@@ -6133,7 +5789,7 @@
              found += searchHit(results, Text.THEME, Text.SEARCH_THEME, () -> { themeColoursOpen = true; });
              found += searchHit(results, Text.FEED, Text.SEARCH_FEED, () -> { });
              found += searchHit(results, Text.FONT, Text.SEARCH_FONT, () -> { fontOpen = true; });
@@ -2443,7 +2642,7 @@
          }
          if (found == 0) results.addView(caption(Text.SEARCH_NONE));
          column.addView(wrap(results));
-@@ -6207,22 +5823,10 @@
+@@ -6207,22 +5863,10 @@
          renderDisclosureKey=null;
          TextView view = new TextView(this);
          view.setText(text);
@@ -2470,7 +2669,7 @@
          sectionTargets.put(text, view);
          return view;
      }
-@@ -6234,47 +5838,13 @@
+@@ -6234,47 +5878,13 @@
              case 3: return Local.of("Лента и видео");
              case 4: return Local.of("Инструменты");
              case 5: return Local.of("О проекте");
@@ -2524,7 +2723,7 @@
  
      private void rise() {
          if (!Motion.enabled(this)) return;
-@@ -6301,9 +5871,7 @@
+@@ -6301,9 +5911,7 @@
                  || id.equals("video") || id.equals("region") || id.equals("motion") || id.equals("style"));
      }
  
@@ -2535,7 +2734,7 @@
  
      private View updateCard() {
          final boolean md3 = !Design.frosted();
-@@ -6317,7 +5885,7 @@
+@@ -6317,7 +5925,7 @@
          LinearLayout lines = new LinearLayout(this);
          lines.setOrientation(LinearLayout.VERTICAL);
          TextView number = new TextView(this);
@@ -2544,7 +2743,7 @@
          number.setTextColor(skin.text);
          number.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
          number.setTypeface(Typeface.create("sans-serif", md3 ? Typeface.BOLD : Typeface.NORMAL));
-@@ -6386,7 +5954,7 @@
+@@ -6386,7 +5994,7 @@
          thanks.addView(thanksName, grow());
          thanks.setContentDescription(Text.THANKS);
          Motion.touch(thanks);
@@ -2553,7 +2752,7 @@
          box.addView(thanks, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
          LinearLayout.LayoutParams cardAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
          cardAt.topMargin = dp(md3 ? 3 : 8);
-@@ -6449,6 +6017,7 @@
+@@ -6449,6 +6057,7 @@
  
      private void openGroup(final int chosen) {
          if (navigating) return;
@@ -2561,7 +2760,7 @@
          navigating = true;
          Motion.navigate(column, 1f, () -> { settingsGroup = chosen; settingsPage = null; navigate(); navigating = false; });
      }
-@@ -6506,7 +6075,7 @@
+@@ -6506,7 +6115,7 @@
  
      private String ownName() {
          String name = Account.profileName();
@@ -2570,7 +2769,7 @@
          String uid = Account.id();
          if (uid == null) return name;
          try {
-@@ -6791,7 +6360,7 @@
+@@ -6791,7 +6400,7 @@
          brand.setGravity(Gravity.CENTER_HORIZONTAL);
          brand.setPadding(dp(20), dp(16), dp(20), dp(18));
          TextView word = new TextView(this);
@@ -2579,7 +2778,7 @@
          word.setTextColor(0xFFFFFFFF);
          word.setTextSize(TypedValue.COMPLEX_UNIT_SP, 37);
          word.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
-@@ -6948,7 +6517,7 @@
+@@ -6948,7 +6557,7 @@
              pill.addView(logo, logoAt);
          }
          TextView word = new TextView(this);
@@ -2588,7 +2787,7 @@
          word.setTextColor(ink);
          word.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
          word.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-@@ -7661,19 +7230,6 @@
+@@ -7661,19 +7270,6 @@
          box.addView(lowRow, lowAt);
  
          int plBg = md3Harmonic(-14, 28, 27);
@@ -2608,7 +2807,7 @@
          return box;
      }
  
-@@ -7785,7 +7341,7 @@
+@@ -7785,7 +7381,7 @@
      }
  
      private void aboutPanel() {
@@ -2617,7 +2816,7 @@
                  .text((Version.NAME.length() > 0 ? Version.NAME + "\n" : "") + "TikTok " + Version.TIKTOK + "\n\n" + Text.MADE_BY)
                  .primary(Local.of("Проверить обновления"), () -> Updater.check(this, true))
                  .quiet(Text.BACKUP_EXPORT, this::createBackup)
-@@ -7800,7 +7356,7 @@
+@@ -7800,7 +7396,7 @@
          bar.setBackgroundColor((skin.page & 0xFFFFFF) | 0xF0000000);
          bar.setPadding(0, statusBar(), 0, 0);
          TextView name = new TextView(this);
@@ -2626,7 +2825,7 @@
          name.setTextColor(skin.text);
          name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
          name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-@@ -7833,141 +7389,6 @@
+@@ -7833,141 +7429,6 @@
          if (tap != null) box.setOnClickListener(tap);
          Motion.touch(box);
          return box;
@@ -2768,7 +2967,7 @@
      }
  
      private android.graphics.drawable.Drawable mica() {
-@@ -8285,8 +7706,8 @@
+@@ -8285,8 +7746,8 @@
  
          LinearLayout seg = new LinearLayout(this);
          seg.setOrientation(LinearLayout.HORIZONTAL);
@@ -2779,7 +2978,7 @@
          for (int i = 0; i < keys.length; i++) {
              final String key = keys[i];
              boolean on = key.equals(Design.key());
-@@ -8434,49 +7855,18 @@
+@@ -8434,49 +7895,18 @@
      }
  
      private View shelfGrid(java.util.List<Shelf> pages) {
@@ -2841,7 +3040,7 @@
      }
  
      private View shelfPill(final Shelf one, float[] corners) {
-@@ -8496,7 +7886,7 @@
+@@ -8496,7 +7926,7 @@
          tile.setContentDescription(one.title);
          Motion.touch(tile);
          tile.setOnClickListener(v -> {
@@ -2850,7 +3049,7 @@
              if (navigating) return;
              navigating = true;
              Motion.navigate(column, 1f, () -> { settingsPage = one.id; page.scrollTo(0, 0); navigate(); navigating = false; });
-@@ -8519,46 +7909,6 @@
+@@ -8519,46 +7949,6 @@
          return tile;
      }
  
@@ -2897,7 +3096,7 @@
      private int groupOf(String section) {
          Shelf one = shelfOfSection(section);
          return one == null ? 4 : one.group;
-@@ -8586,7 +7936,7 @@
+@@ -8586,7 +7976,7 @@
              entry.setMinimumHeight(dp(72)); Motion.touch(entry);
              entry.setOnClickListener(v -> {
                  // the thanks are a whole screen of space, not a page of rows
@@ -2906,7 +3105,7 @@
                  if (navigating) return; navigating = true;
                  Motion.navigate(column, 1f, () -> { settingsPage = one.id; navigate(); navigating = false; });
              });
-@@ -8721,9 +8071,9 @@
+@@ -8721,9 +8111,9 @@
      private static final String PARTY_GAME = Party.title();
      private static final String PARTY_NOTE = Party.note();
      private static final String NICK_FONT = Local.of("Шрифт ника"),
@@ -2918,7 +3117,7 @@
              MOTION = Local.of("Защита от укачивания"),
              MOTION_NOTE = Local.of("Точки на экране, чтобы не тошнило в дороге");
      private static final boolean EDITOR_READY = false;
-@@ -8761,6 +8111,7 @@
+@@ -8761,6 +8151,7 @@
              SPONSOR_NOTE = Local.of("Пропуск рекламы, которую читают авторы");
  
      private boolean navigating;
@@ -2926,7 +3125,7 @@
      private boolean homeHero;
      /** The pages as last built, reused while only moving between them. */
      private java.util.List<View> built;
-@@ -8798,8 +8149,8 @@
+@@ -8798,8 +8189,8 @@
          if(navigating)return;
          if (settingsGroup == STATS_PAGE) { finish(); return; }
          if (settingsGroup == QUICK_PAGE) { finish(); return; }
@@ -2937,7 +3136,7 @@
              navigating=true;Motion.navigate(column,-1f,()->{settingsPage=null;navigate();navigating=false;});
          }
          else if (settingsGroup == COUNTRY_PAGE) {
-@@ -8836,7 +8187,7 @@
+@@ -8836,7 +8227,7 @@
      private void chooseDesign() {
          Panel panel=Panel.with(this,skin,Text.DESIGN);
          panel.text(Text.DESIGN_NOTE).section(null);
@@ -2946,7 +3145,7 @@
          panel.option("Liquid Glass","glass".equals(Design.key()),true,()->applyDesign("glass"));
          panel.option("Fluent","fluent".equals(Design.key()),true,()->applyDesign("fluent"));
          panel.show();
-@@ -8945,7 +8296,7 @@
+@@ -8945,7 +8336,7 @@
  
      /** The side margin of the page: 16 in Material 3, as a compact window has it. */
      private int edge() {
@@ -2955,7 +3154,7 @@
      }
  
      /** The accent as text on the page: lighter on dark, darker on light. */
-@@ -8965,17 +8316,13 @@
+@@ -8965,17 +8356,13 @@
      }
  
      private View line() {
@@ -2980,7 +3179,7 @@
      }
  
      private static int iosColour(String name) {
-@@ -9025,10 +8372,8 @@
+@@ -9025,10 +8412,8 @@
          LinearLayout row = new LinearLayout(this);
          row.setOrientation(LinearLayout.HORIZONTAL);
          row.setGravity(Gravity.CENTER_VERTICAL);
@@ -2993,7 +3192,7 @@
          Motion.press(row);
          return row;
      }
-@@ -9037,8 +8382,7 @@
+@@ -9037,8 +8422,7 @@
          TextView view = new TextView(this);
          view.setText(text);
          view.setTextColor(skin.text);
@@ -3003,7 +3202,7 @@
          view.setIncludeFontPadding(false);view.setPadding(0,0,dp(12),0);
          return view;
      }
-@@ -9062,8 +8406,7 @@
+@@ -9062,8 +8446,7 @@
      }
  
      private View sized(View view, int height) {
@@ -3015,7 +3214,15 @@
                  height <= 1 ? dp(height) : ViewGroup.LayoutParams.WRAP_CONTENT));
 --- a/inject/java/cat/narezany/margyt/SettingsRow.java
 +++ b/inject/java/cat/narezany/margyt/SettingsRow.java
-@@ -79,18 +79,18 @@
+@@ -52,6 +52,7 @@
+ 
+     @Override
+     public void onActivityResumed(Activity activity) {
++        WhyEco.foreground(activity);
+         long probe = Probe.start();
+         // TikTok's light or dark always follows the phone (SystemTheme, from ttcuz)
+         SystemTheme.screen(activity);
+@@ -79,18 +80,18 @@
              if (decor != null) decor.post(() -> { try { Themes.relook(); } catch (Throwable ignored) {} });
          }
          Screen.at(activity);
@@ -3037,15 +3244,16 @@
          }
          Probe.stop(Probe.SHOWN, probe);
  
-@@ -179,6 +179,7 @@
+@@ -179,6 +180,8 @@
  
      @Override
      public void onActivityPaused(Activity activity) {
++        WhyEco.background();
 +        Updater.paused(activity);
          Plugins.onActivityPaused(activity);
          MotionCues.paused(activity);
          Tutorial.paused(activity);
-@@ -356,7 +357,7 @@
+@@ -356,7 +359,7 @@
          circle.setColor(0xFF000000);
          glyph.setBackground(circle);
          glyph.setClipToOutline(true);
@@ -3320,6 +3528,16 @@
              created.setCallback(new MediaSession.Callback() {
                  @Override
                  public void onPlay() {
+--- a/inject/java/cat/narezany/margyt/UiMotion.java
++++ b/inject/java/cat/narezany/margyt/UiMotion.java
+@@ -38,6 +38,7 @@
+     }
+ 
+     static boolean on(String key) {
++        if(WhyEco.saving())return false;
+         SharedPreferences p = prefs();
+         return p != null && p.getBoolean(key, !DevicePerformance.light());
+     }
 --- a/inject/java/cat/narezany/margyt/UiStyle.java
 +++ b/inject/java/cat/narezany/margyt/UiStyle.java
 @@ -2,7 +2,7 @@
@@ -3346,7 +3564,7 @@
      static final UiStyle ACRYLIC = new UiStyle("fluent", "Fluent", "", "", FLUENT, FLUENT,
 --- a/inject/java/cat/narezany/margyt/Updater.java
 +++ b/inject/java/cat/narezany/margyt/Updater.java
-@@ -1,444 +1,165 @@
+@@ -1,444 +1,169 @@
  package cat.narezany.margyt;
  
 -import android.content.Context;
@@ -3444,6 +3662,10 @@
 +        host=new WeakReference<>((Activity)c);
 +        ui.removeCallbacks(poll);ui.postDelayed(poll,2600);
 +    }
++    static void reschedule(){
++        ui.removeCallbacks(poll);
++        if(alive(host.get()))ui.postDelayed(poll,2600L);
++    }
 +    static void paused(Activity a){
 +        if(host.get()==a){host.clear();ui.removeCallbacks(poll);}
 +    }
@@ -3451,10 +3673,10 @@
 +        public void run(){
 +            Activity a=host.get();if(!alive(a))return;
 +            if(remind(a)){
-+                if(last==0||SystemClock.elapsedRealtime()-last>=1800000L)check(a,false);
++                if(last==0||SystemClock.elapsedRealtime()-last>=WhyEco.interval())check(a,false);
 +                else offer(a,false);
 +            }
-+            ui.removeCallbacks(this);ui.postDelayed(this,1800000L);
++            ui.removeCallbacks(this);ui.postDelayed(this,WhyEco.interval());
 +        }
 +    };
 +    static boolean alive(Activity a){return a!=null&&!a.isFinishing()&&!a.isDestroyed();}
@@ -3922,7 +4144,7 @@
 +    static void editor(Activity a){
 +        if(!developer())return;
 +        LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);int p=dp(a,18);form.setPadding(p,p,p,0);
-+        EditText version=field(a,form,"Версия, например 0.1.0-alpha.5",false,46);
++        EditText version=field(a,form,"Версия, например 0.1.0-alpha.6",false,46);
 +        EditText post=field(a,form,"Номер поста @WhyTokMod",false,60);
 +        EditText note=field(a,form,"Что изменилось",true,800);
 +        ScrollView sc=new ScrollView(a);sc.addView(form);
@@ -3945,6 +4167,17 @@
 +        d.getButton(-1).setOnClickListener(action);d.getButton(-3).setOnClickListener(action);
      }
  }
+--- a/inject/java/cat/narezany/margyt/ViceGradient.java
++++ b/inject/java/cat/narezany/margyt/ViceGradient.java
+@@ -193,7 +193,7 @@
+ 
+     /** Whether this colour, about to be put on a view, is the ground the gradient replaces. */
+     static boolean wanted(int colour) {
+-        return Themes.gradientOn() && !DevicePerformance.light() && (colour | 0xFF000000) == (Themes.backgroundInUse() | 0xFF000000)
++        return Themes.gradientOn() && !WhyEco.saving() && !DevicePerformance.light() && (colour | 0xFF000000) == (Themes.backgroundInUse() | 0xFF000000)
+                 && (colour >>> 24) == 0xFF;
+     }
+ 
 --- a/inject/java/cat/narezany/margyt/VideoActions.java
 +++ b/inject/java/cat/narezany/margyt/VideoActions.java
 @@ -6,6 +6,7 @@

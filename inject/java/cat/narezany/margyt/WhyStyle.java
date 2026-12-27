@@ -21,6 +21,7 @@ final class WhyStyle {
     private static volatile String user,font="",frame="";
     private static volatile int[] gradient;
     static String uid(){return Account.liveId()!=null?Account.liveId():Account.id();}
+    static synchronized void reloadLocal(){user=null;load();}
     static synchronized void load(){
         String id=uid();if(id==null||id.equals(user)||Margy.context()==null)return;
         SharedPreferences p=WhyProfile.prefs(Margy.context());
@@ -40,9 +41,18 @@ final class WhyStyle {
         if(!id.equals(user)||current==null)load();
         return id.equals(user)&&(current!=null||id.equals(Account.id()));
     }
-    static String font(String id){return own(id)?font:"";}
-    static String frame(String id){return own(id)?frame:"";}
-    static int[] gradient(String id){return own(id)?gradient:null;}
+    static String font(String id){
+        if(own(id))return font;
+        StyleCode p=WhyPeople.other(id);return p==null||p.font==0?"":FAMILIES[p.font-1];
+    }
+    static String frame(String id){
+        if(own(id))return frame;
+        StyleCode p=WhyPeople.other(id);return p==null||p.ring==0?"":RINGS[p.ring-1];
+    }
+    static int[] gradient(String id){
+        if(own(id))return gradient;
+        StyleCode p=WhyPeople.other(id);return p==null?null:p.colors;
+    }
     static synchronized boolean set(String key,String value){
         String id=uid();if(!Account.numeric(id)||Margy.context()==null)return false;
         WhyProfile.prefs(Margy.context()).edit().putString("why_"+key+"_"+id,value==null?"":value).apply();
@@ -53,8 +63,8 @@ final class WhyStyle {
         if(then!=null)then.said(ok,ok?"":"Войди в TikTok");
     }
     static Bitmap ring(int index){
-        Bitmap b=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888);
-        Canvas c=new Canvas(b);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        int size=WhyEco.ram()?128:256;Bitmap b=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+        Canvas c=new Canvas(b);c.scale(size/256f,size/256f);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(9);
         int[] cols=PALETTES[index];
         p.setShader(new SweepGradient(128,128,new int[]{cols[0],cols[1],cols[2],cols[0]},null));

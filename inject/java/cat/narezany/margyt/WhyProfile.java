@@ -13,7 +13,7 @@ import java.lang.ref.WeakReference;
 final class WhyProfile {
     private static final int WATCH=0x7e0c0572,ROW=0x7e0c0571;
     private static final LinkedHashMap<String,String> ids=new LinkedHashMap<String,String>(64,.75f,true){
-        protected boolean removeEldestEntry(Map.Entry<String,String> e){return size()>128;}
+        protected boolean removeEldestEntry(Map.Entry<String,String> e){return size()>(WhyEco.ram()?32:128);}
     };
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(Margy.PREFS,0);}
     static Community.Role role(String uid){return WhyRelease.DEVELOPER.equals(uid)?Community.Role.DEVELOPER:null;}
@@ -57,14 +57,21 @@ final class WhyProfile {
                     String key=plain(handle).substring(1).toLowerCase(Locale.ROOT);
                     String uid; synchronized(ids){uid=ids.get(key);}
                     Object model=ProfileVerdict.profileUser(owner.get());
+                    WhyPeople.observe(model,NativeRead.uid(model),true);
                     String own=NativeRead.string(NativeRead.get(model,"getUniqueId"));
                     if(key.equalsIgnoreCase(own)&&Account.numeric(NativeRead.uid(model)))uid=NativeRead.uid(model);
                     if(uid==null&&key.equalsIgnoreCase(Account.profileHandle())&&Account.liveId()!=null
                         &&Account.liveId().equals(Account.id()))uid=Account.liveId();
                     if(Account.numeric(uid)){
+                        if(handle.getParent() instanceof LinearLayout &&
+                            ((LinearLayout)handle.getParent()).getOrientation()==LinearLayout.VERTICAL){
+                            LinearLayout container=(LinearLayout)handle.getParent();
+                            ProfileVerdict.fallbackCard(container,uid);
+                        }
                         display(handle,prefs(root.getContext()).getBoolean("why_uid",true)?uid:null);
                         return;
                     }
+                    if(handle.getParent() instanceof LinearLayout)ProfileVerdict.fallbackCard((LinearLayout)handle.getParent(),null);
                     display(handle,null);
                 }
             }catch(Throwable ignored){}

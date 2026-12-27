@@ -2,12 +2,12 @@
 +++ b/VERSION
 @@ -1 +1 @@
 -2.5.2
-+0.1.0-alpha.6
++0.1.0-alpha.7
 --- a/VERSION-LITE
 +++ b/VERSION-LITE
 @@ -1 +1 @@
 -0.1
-+0.1.0-alpha.6
++0.1.0-alpha.7
 --- a/VERSION-NAME
 +++ b/VERSION-NAME
 @@ -1 +1 @@
@@ -23,11 +23,12 @@
              rememberProfile(user);
              BioProof.recover();
              if (uid != null && (!uid.equals(currentUserUid)
-@@ -168,6 +169,7 @@
+@@ -168,6 +169,8 @@
          String clean = withoutPrivateUse(name).trim();
          if (clean.length() == 0 || clean.length() > 80) return;
          String handle = invokeString(model, "getUniqueId");
 +        WhyProfile.remember(handle,uid);
++        WhyMember.remember(uid,handle,clean);
          if (handle != null) {
              handle = handle.trim();
              if (handle.startsWith("@")) handle = handle.substring(1);
@@ -75,24 +76,156 @@
              LikeColors.KEY,
 --- a/inject/java/cat/narezany/margyt/Badge.java
 +++ b/inject/java/cat/narezany/margyt/Badge.java
-@@ -58,6 +58,8 @@
+@@ -58,6 +58,9 @@
          // one of TikTok's own calls, and anything thrown here is thrown at
          // TikTok rather than at the mod
          try {
 +            WhyPeople.observe(user,user.getUid(),false);
 +            WhyProfile.remember(user.getUniqueId(),user.getUid());
++            WhyMember.remember(user.getUid(),user.getUniqueId(),name);
              return marked(name, user.getUid(), false);
          } catch (Throwable ignored) {
              return name;
-@@ -86,6 +88,7 @@
+@@ -73,8 +76,9 @@
+     public static String nickname(User user) {
+         if (user == null) return null;
+         String name = user.nickname;
+-        if (!Version.LITE) return name;
+         try {
++            if (!Version.LITE && !WhyIdentity.developer(user.getUid())) return name;
++            WhyMember.remember(user.getUid(),user.getUniqueId(),name);
+             return marked(name, user.getUid(), false);
+         } catch (Throwable ignored) {
+             return name;
+@@ -86,6 +90,9 @@
          if (user == null) return null;
          String name = user.getNickname();
          try {
 +            WhyProfile.remember(NativeRead.string(NativeRead.get(user,"getUniqueId")),user.getUid());
++            WhyMember.remember(user.getUid(),null,name);
++            WhyMember.registration(user,user.getUid());
              return marked(name, user.getUid(), true);
          } catch (Throwable ignored) {
              return name;
-@@ -594,7 +597,7 @@
+@@ -151,6 +158,7 @@
+             if (name == null || !(uid instanceof String)) return name;
+             String id = (String) uid;
+             if (!Ids.uid(id)) return name;
++            if(WhyIdentity.developer(id))WhyMember.remember(id,NativeRead.string(NativeRead.get(contact,"getUniqueId")),name);
+             String shown = marked(name, id, false);
+             // the folders of chats know a row by whose it is, and the row shows this name
+             ChatFolders.seen(name, id);
+@@ -212,7 +220,7 @@
+     public static void rewrite(View root) {
+         String name = lastName;
+         String uid = lastUid;
+-        if (root == null || name == null || uid == null) return;
++        if (root == null || name == null || uid == null || WhyIdentity.developer(uid)) return;
+         if (android.os.SystemClock.uptimeMillis() - lastAt > RECENT) return;
+         try {
+             seen = 0;
+@@ -407,6 +415,7 @@
+                     continue;
+                 }
+                 if (!Badges.isMark(c)) continue;
++                if(Badges.byMark(c)!=null)gradient=WhyStyle.PALETTES[0];
+                 if (out.getSpans(i, i + 1, Tap.class).length > 0 || out.getSpans(i, i + 1, Dots.class).length > 0) {
+                     drew = true;
+                     continue;
+@@ -437,7 +446,12 @@
+                     }
+                 }
+             }
+-            if (gradient != null) Looks.paint(view, gradient, out);
++            if (gradient == WhyStyle.PALETTES[0] && drew) {
++                int end=out.length();
++                while(end>0 && (Badges.isMark(out.charAt(end-1)) || out.charAt(end-1)=='\u2009'))end--;
++                if(end>0 && out.getSpans(0,end,DevColor.class).length==0)
++                    out.setSpan(new DevColor(view.getPaint().measureText(out.toString(),0,end)),0,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
++            } else if (gradient != null) Looks.paint(view, gradient, out);
+             if (!drew && !typed) return tidy(out.toString());
+             if (!drew) return out;
+             listen(view);
+@@ -456,6 +470,69 @@
+      * text somebody chose, and none of that text has any business being an
+      * invisible character that the mod might one day draw as a picture.
+      */
++    private static final class DevColor extends android.text.style.CharacterStyle {
++        final android.graphics.Shader shader;
++        DevColor(float width){
++            shader=new android.graphics.LinearGradient(0,0,Math.max(1f,width),0,WhyStyle.PALETTES[0],null,android.graphics.Shader.TileMode.CLAMP);
++        }
++        public void updateDrawState(android.text.TextPaint p){p.setShader(shader);}
++    }
++    // These are called by the chat presentation classes, never by message serialization.
++    private static final int BOUND_ID=0x7e0c0715;
++    private static void bindChat(TextView t,String id){
++        if(t==null)return;
++        boolean dev=WhyIdentity.developer(id);
++        Object previous=t.getTag(BOUND_ID);
++        t.setTag(BOUND_ID,dev?id:null);
++        if(!dev){
++            if(previous!=null && t.getText()!=null && t.getText().toString().contains(Badges.marksFor(WhyRelease.DEVELOPER)))
++                t.setText(strip(t.getText().toString()));
++            return;
++        }
++        ensureDeveloper(t,true);
++        t.post(()->{if(id.equals(t.getTag(BOUND_ID)))ensureDeveloper(t,true);});
++    }
++    public static void inboxName(View row,Object item){
++        if(row==null)return;
++        try{
++            View title=row.findViewById(0x7f0a9a84);
++            if(title instanceof TextView)bindChat((TextView)title,NativeRead.string(NativeRead.get(item,"getInboxUid")));
++        }catch(RuntimeException ignored){}
++    }
++    public static void chatTitle(Object owner,Object contact){
++        try{
++            Object title=NativeRead.field(owner,"LLJLIL");
++            if(!(title instanceof TextView))return;
++            String id=NativeRead.uid(contact);
++            if(WhyIdentity.developer(id))WhyMember.remember(id,NativeRead.string(NativeRead.get(contact,"getUniqueId")),null);
++            bindChat((TextView)title,id);
++        }catch(RuntimeException ignored){}
++    }
++    public static String groupName(Object contact,String name){
++        if(contact==null||name==null||name.isEmpty())return name;
++        String id=NativeRead.uid(contact);
++        if(!WhyIdentity.developer(id))return name;
++        WhyMember.remember(id,NativeRead.string(NativeRead.get(contact,"getUniqueId")),null);
++        return strip(name)+"\u2009"+Badges.marksFor(id);
++    }
++    public static void chatText(TextView view,CharSequence value){
++        if(value!=null && value.toString().contains(Badges.marksFor(WhyRelease.DEVELOPER)))setText(view,value);
++        else view.setText(value);
++    }
++
++    static void ensureDeveloper(TextView t,boolean verified){
++        CharSequence value=t.getText();
++        if(value==null||value.length()==0||value.length()>128||t instanceof android.widget.EditText)return;
++        String mark=Badges.marksFor(WhyRelease.DEVELOPER);
++        if(!verified && !value.toString().contains(mark))return;
++        if(value instanceof Spanned){
++            Spanned sp=(Spanned)value;
++            if(sp.getSpans(0,value.length(),Tap.class).length>0 && sp.getSpans(0,value.length(),DevColor.class).length>0)return;
++        }
++        String clean=strip(value.toString()).replace("\u2009","").trim();
++        if(!clean.isEmpty())setText(t,clean+"\u2009"+mark);
++    }
++
+     private static String strip(String plain) {
+         boolean any = false;
+         for (int i = 0; i < plain.length() && !any; i++) {
+@@ -473,7 +550,7 @@
+ 
+     /** No dangling separator, for a name whose marks all went away. */
+     private static String tidy(String name) {
+-        return name.endsWith(" ") || name.endsWith(" ")
++        return name.endsWith(" ") || name.endsWith("\u2009")
+                 ? name.substring(0, name.length() - 1) : name;
+     }
+ 
+@@ -594,7 +671,7 @@
                      PorterDuff.Mode.SRC_IN);
          }
  
@@ -101,7 +234,7 @@
          if (size <= 0) size = Math.round(14 * view.getResources().getDisplayMetrics().density);
  
          // as wide as it is tall only if the drawing is. Trimming a badge to
-@@ -643,7 +646,7 @@
+@@ -643,7 +720,7 @@
          }
          if (found.size() < 3) return;
          java.util.List<Badges.Badge> hidden = new java.util.ArrayList<>(found.subList(1, found.size()));
@@ -110,7 +243,7 @@
          if (size <= 0) size = Math.round(14 * view.getResources().getDisplayMetrics().density);
          DotsPicture picture = new DotsPicture(hidden);
          picture.setBounds(0, 0, size, size);
-@@ -846,7 +849,10 @@
+@@ -846,7 +923,10 @@
                  }
              }
              String head = badge.title != null && badge.title.length() > 0
@@ -122,7 +255,7 @@
              Popup.show(widget.getContext(), head, badge.text, badge.button,
                      large(widget, badge));
          }
-@@ -868,7 +874,7 @@
+@@ -868,7 +948,7 @@
       * view never sees a click, and answers false everywhere else, so the name
       * goes on behaving exactly as it did.
       */
@@ -131,7 +264,7 @@
          if (Boolean.TRUE.equals(view.getTag(LISTENING))) return;
          try {
              view.setTag(LISTENING, Boolean.TRUE);
-@@ -892,7 +898,8 @@
+@@ -892,7 +972,8 @@
          @Override
          public int getSize(android.graphics.Paint paint, CharSequence text, int start, int end,
                             android.graphics.Paint.FontMetricsInt fm) {
@@ -141,7 +274,7 @@
          }
  
          @Override
-@@ -901,7 +908,11 @@
+@@ -901,7 +982,11 @@
              Drawable d = getDrawable();
              drawnLeft = x + gap;
              drawnRight = drawnLeft + (d != null ? d.getBounds().width() : 0);
@@ -424,7 +557,7 @@
                  Diary.note("date copy: " + error);
 --- a/inject/java/cat/narezany/margyt/DateOverlay.java
 +++ b/inject/java/cat/narezany/margyt/DateOverlay.java
-@@ -1,85 +1,111 @@
+@@ -1,85 +1,112 @@
  package cat.narezany.margyt;
 -import android.view.View;import android.view.ViewGroup;import android.view.ViewTreeObserver;import android.widget.TextView;import java.lang.ref.WeakReference;
 -/** Use TikTok 47.2.41's own postTimeView. There is no floating duplicate. */
@@ -521,50 +654,11 @@
 -            ViewTreeObserver old=tree.get();if(old!=null && old.isAlive() && observer!=null)old.removeOnPreDrawListener(observer);
 -            watched=new WeakReference<>(root);tree=new WeakReference<>(current);
 -            observer=()->{long probe=Probe.start();update();Probe.stop(Probe.DATE_FRAME,probe);return true;};current.addOnPreDrawListener(observer);
--        }
--        TextView found=find(cell), row=label.get();
--        if(found!=row){if(row!=null)restore(row);label=new WeakReference<>(null);searched=0;}
--        update();
--    }
--
--    private static TextView find(View view){
--        for(int depth=0;view!=null && depth<20;depth++){
--            View found=view.findViewById(NATIVE_DATE);if(found instanceof TextView)return (TextView)found;
--            Object parent=view.getParent();if(!(parent instanceof View))break;
--            String type=parent.getClass().getName();if(type.contains("RecyclerView")||type.contains("ViewPager"))break;
--            view=(View)parent;
--        }return null;
--    }
--    /**
--     * Whether the comments are open over the video, asked four times a second.
--     *
--     * With the screen saver off nobody keeps the answer, and finding it out is
--     * a walk over every view on the screen. This is called before every frame,
--     * so that walk was being taken a hundred and twenty times a second for as
--     * long as a video with a date on it was showing.
--     */
--    private static long panelAsked;private static boolean panelWas;private static WeakReference<View> panelRoot=new WeakReference<>(null);
--    private static boolean panelOpen(View root){
--        long now=android.os.SystemClock.uptimeMillis();
--        if(panelRoot.get()==root&&now-panelAsked<250L)return panelWas;
--        panelAsked=now;panelRoot=new WeakReference<>(root);panelWas=Dim.panelOpen(root);return panelWas;
 +        View v=anchor.get();if(v==null||v.getRootView()!=root||item==null)return;
 +        if(label.get()==null && retries>=6){retries=0;ui.removeCallbacks(next);ui.post(next);}
-     }
-     static void update(){
--        if(!Dates.isEnabled()){TextView old=label.get();if(old!=null)restore(old);if(fallback.get()!=null){removeFallback();label=new WeakReference<>(null);}return;}
--        chooseVisible();View cell=source.get();if(cell==null || date==null)return;
--        TextView row=label.get();if(row!=null && (!row.isAttachedToWindow() || row.getRootView()!=cell.getRootView())){restore(row);label=new WeakReference<>(null);row=null;searched=0;}if(row==null){long now=android.os.SystemClock.uptimeMillis();if(now-searched<250)return;searched=now;row=find(cell);if(row==null)row=fallback(cell);if(row==null)return;
--            label=new WeakReference<>(row);original=row.getText();alpha=row.getAlpha();visibility=row.getVisibility();wasClickable=row.isClickable();Fonts.apply(row);}
--        Object parent=row.getParent();View anchor=parent instanceof View?(View)parent:cell;
--        boolean enabled=Dates.isEnabled();boolean show=enabled && anchor.isShown() && anchor.isAttachedToWindow() && !panelOpen(cell.getRootView());
--        if(!enabled){restore(row);return;}
--        CharSequence current=row.getText();if(applied && current!=null && !date.contentEquals(current))original=current;
--        if(row.getText()==null||!date.contentEquals(row.getText()))row.setText(date);
--        if(Math.abs(row.getAlpha()-.6f)>.001f)row.setAlpha(.6f);
--        int next=show?View.VISIBLE:View.GONE;if(row.getVisibility()!=next)row.setVisibility(next);applied=true;
--        // A tap on the date opens the full publication time (date, time to the second, zone, age).
--        if(!tapped){row.setOnClickListener(tap->DateInfo.open(tap,source.get()));tapped=true;}
++    }
++    static View authorView(){return label.get();}
++    static void update(){
 +        ui.removeCallbacks(next);
 +        View v=anchor.get();
 +        if(item==null||v==null||!Dates.isEnabled()){restore();return;}
@@ -582,7 +676,10 @@
 +            }
 +            if(t==null||!matches(t)){if(++retries<7)ui.postDelayed(next,100L*retries);return;}
 +            label=new WeakReference<>(t);
-+        }
+         }
+-        TextView found=find(cell), row=label.get();
+-        if(found!=row){if(row!=null)restore(row);label=new WeakReference<>(null);searched=0;}
+-        update();
 +        long now=System.currentTimeMillis()/1000L;
 +        String age=WhyRelease.age(item.seconds,now);
 +        if(age==null){restore();return;}
@@ -606,6 +703,44 @@
 +        if(WhyEco.saving() && diff<60)delay=Math.min(10000L,(60-diff)*1000);
 +        ui.postDelayed(next,Math.min(delay,WhyEco.saving()?3600000L:300000L));
      }
+-
+-    private static TextView find(View view){
+-        for(int depth=0;view!=null && depth<20;depth++){
+-            View found=view.findViewById(NATIVE_DATE);if(found instanceof TextView)return (TextView)found;
+-            Object parent=view.getParent();if(!(parent instanceof View))break;
+-            String type=parent.getClass().getName();if(type.contains("RecyclerView")||type.contains("ViewPager"))break;
+-            view=(View)parent;
+-        }return null;
+-    }
+-    /**
+-     * Whether the comments are open over the video, asked four times a second.
+-     *
+-     * With the screen saver off nobody keeps the answer, and finding it out is
+-     * a walk over every view on the screen. This is called before every frame,
+-     * so that walk was being taken a hundred and twenty times a second for as
+-     * long as a video with a date on it was showing.
+-     */
+-    private static long panelAsked;private static boolean panelWas;private static WeakReference<View> panelRoot=new WeakReference<>(null);
+-    private static boolean panelOpen(View root){
+-        long now=android.os.SystemClock.uptimeMillis();
+-        if(panelRoot.get()==root&&now-panelAsked<250L)return panelWas;
+-        panelAsked=now;panelRoot=new WeakReference<>(root);panelWas=Dim.panelOpen(root);return panelWas;
+-    }
+-    static void update(){
+-        if(!Dates.isEnabled()){TextView old=label.get();if(old!=null)restore(old);if(fallback.get()!=null){removeFallback();label=new WeakReference<>(null);}return;}
+-        chooseVisible();View cell=source.get();if(cell==null || date==null)return;
+-        TextView row=label.get();if(row!=null && (!row.isAttachedToWindow() || row.getRootView()!=cell.getRootView())){restore(row);label=new WeakReference<>(null);row=null;searched=0;}if(row==null){long now=android.os.SystemClock.uptimeMillis();if(now-searched<250)return;searched=now;row=find(cell);if(row==null)row=fallback(cell);if(row==null)return;
+-            label=new WeakReference<>(row);original=row.getText();alpha=row.getAlpha();visibility=row.getVisibility();wasClickable=row.isClickable();Fonts.apply(row);}
+-        Object parent=row.getParent();View anchor=parent instanceof View?(View)parent:cell;
+-        boolean enabled=Dates.isEnabled();boolean show=enabled && anchor.isShown() && anchor.isAttachedToWindow() && !panelOpen(cell.getRootView());
+-        if(!enabled){restore(row);return;}
+-        CharSequence current=row.getText();if(applied && current!=null && !date.contentEquals(current))original=current;
+-        if(row.getText()==null||!date.contentEquals(row.getText()))row.setText(date);
+-        if(Math.abs(row.getAlpha()-.6f)>.001f)row.setAlpha(.6f);
+-        int next=show?View.VISIBLE:View.GONE;if(row.getVisibility()!=next)row.setVisibility(next);applied=true;
+-        // A tap on the date opens the full publication time (date, time to the second, zone, age).
+-        if(!tapped){row.setOnClickListener(tap->DateInfo.open(tap,source.get()));tapped=true;}
+-    }
 -    private static void restore(TextView row){if(tapped){row.setOnClickListener(null);row.setClickable(wasClickable);tapped=false;}if(!applied)return;if(date!=null && row.getText()!=null && date.contentEquals(row.getText()))row.setText(original);row.setAlpha(alpha);row.setVisibility(visibility);applied=false;}
 -    private static void detach(){removeFallback();TextView row=label.get();if(row!=null)restore(row);ViewTreeObserver root=tree.get();if(root!=null && observer!=null && root.isAlive())root.removeOnPreDrawListener(observer);tree=new WeakReference<>(null);observer=null;label=new WeakReference<>(null);watched=new WeakReference<>(null);}
  }
@@ -668,7 +803,7 @@
 +                selectedInfo=info;selectedAid=info==null?"":info.aid;
 +                java.lang.ref.WeakReference<android.view.View> ref=authorRows.get(selectedAid);
 +                android.view.View row=ref==null?null:ref.get();
-+                if(v!=null){v.setTag(DateInfo.CELL_TAG,info);v.setTag(0x7e0d0334,selectedAid);}
++                if(v!=null){WhyVideo.selected(v,post);v.setTag(DateInfo.CELL_TAG,info);v.setTag(0x7e0d0334,selectedAid);}
 +                DateOverlay.bind(row!=null && selectedAid.equals(row.getTag(0x7e0d0334)) && row.isAttachedToWindow()?row:v,info);
              });
 -        }catch(Throwable error){Diary.note("visible date: "+error);}
@@ -1550,6 +1685,26 @@
                  int code = connection.getResponseCode();
                  if (code / 100 == 2) break;
                  if (!(code == 301 || code == 302 || code == 303
+--- a/inject/java/cat/narezany/margyt/NewPictures.java
++++ b/inject/java/cat/narezany/margyt/NewPictures.java
+@@ -45,7 +45,7 @@
+         Ghosting(Context context, Skin skin, boolean on) {
+             super(context, skin, 150);
+             this.on = new SettingsPictures.Eased(on ? 1f : 0f);
+-            avatar = Launcher.preview("tilcayo");
++            avatar = Badges.note();
+         }
+ 
+         void set(boolean value) {
+@@ -57,7 +57,7 @@
+             float g = on.value, t = clock();
+             float left = 22 * d, top = 20 * d;
+             round(canvas, avatar, left + 18 * d, top + 18 * d, 18 * d, 255);
+-            words(canvas, "narezany", left + 46 * d, top + 13 * d, 14, skin.text, true, Paint.Align.LEFT);
++            words(canvas, "WhyTok", left + 46 * d, top + 13 * d, 14, skin.text, true, Paint.Align.LEFT);
+             // online, or nothing to see
+             paint.setColor(faint(0xFF35C46A, 1f - g));
+             canvas.drawCircle(left + 31 * d, top + 31 * d, 5 * d, paint);
 --- a/inject/java/cat/narezany/margyt/NickFonts.java
 +++ b/inject/java/cat/narezany/margyt/NickFonts.java
 @@ -80,20 +80,15 @@
@@ -1761,9 +1916,10 @@
              Badges.Verdict verdict = Badges.verdict(uid);
              ground = Md3.behind(block);
              Frames.profile(block, uid, ink());
-+
-             ProfileJoined.show(block, uid, ink());
+-            ProfileJoined.show(block, uid, ink());
 -            ProfileTrack.show(block, uid, ink());
++
++            if(WhyIdentity.developer(uid))WhyMember.profile(block,user,uid,NativeRead.string(NativeRead.get(user,"getUniqueId")));
              PresentsTab.attach(block, uid, ink());
              View plate = find(block);
              if (plate != null) recolour(plate);
@@ -1788,6 +1944,17 @@
          } catch (Throwable error) {
              return null;
          }
+--- a/inject/java/cat/narezany/margyt/QuickPanel.java
++++ b/inject/java/cat/narezany/margyt/QuickPanel.java
+@@ -29,7 +29,7 @@
+             if (home instanceof ViewGroup && home.getVisibility() == View.VISIBLE) {
+                 if (home.getTag(TAG) == null) {
+                     home.setTag(TAG, Boolean.TRUE);
+-                    home.setOnLongClickListener(v -> { show(activity); return true; });
++                    home.setOnLongClickListener(v -> { if(!WhyVideo.home(activity))show(activity); return true; });
+                 }
+             } else if (attempt < TRIES) {
+                 root.postDelayed(() -> look(activity, root, attempt + 1), BETWEEN);
 --- a/inject/java/cat/narezany/margyt/Screen.java
 +++ b/inject/java/cat/narezany/margyt/Screen.java
 @@ -73,7 +73,7 @@
@@ -1801,10 +1968,11 @@
              public void run() {
 --- a/inject/java/cat/narezany/margyt/SettingsActivity.java
 +++ b/inject/java/cat/narezany/margyt/SettingsActivity.java
-@@ -132,15 +132,13 @@
+@@ -131,16 +131,13 @@
+     private Shelf[] shelves() {
          if (shelves != null) return shelves;
          shelves = new Shelf[] {
-             new Shelf(1, "style", "image", Local.of("Значок приложения"), "", Text.APPEARANCE),
+-            new Shelf(1, "style", "image", Local.of("Значок приложения"), "", Text.APPEARANCE),
 -            new Shelf(1, "md3", "view_compact", Text.MD3_TIKTOK, Text.PAGE_MD3_NOTE, Text.MD3_TIKTOK),
              new Shelf(1, "theme", "contrast", Text.THEME, Text.PAGE_THEME_NOTE, Text.THEME),
              new Shelf(1, "font", "text_fields", Text.FONT, Text.PAGE_FONT_NOTE, Text.FONT),
@@ -1818,7 +1986,7 @@
              new Shelf(2, "nickfont", "text_fields", NICK_FONT, NICK_FONT_NOTE, NICK_FONT),
              new Shelf(2, "look", "account_circle", Text.PROFILE_VIEW, Text.PAGE_LOOK_NOTE, Text.PROFILE_VIEW),
              new Shelf(2, "account", "fingerprint", Text.ACCOUNT, Text.PAGE_ACCOUNT_NOTE, Text.ACCOUNT),
-@@ -155,23 +153,12 @@
+@@ -155,23 +152,12 @@
              new Shelf(4, "backup", "restore", Text.BACKUP, Text.PAGE_BACKUP_NOTE, Text.BACKUP),
              new Shelf(4, "diagnostics", "bug_report", Text.DIAGNOSTICS, Text.PAGE_DIAGNOSTICS_NOTE, Text.DIAGNOSTICS),
              new Shelf(4, "diary", "article", Text.DIARY, Text.PAGE_DIARY_NOTE, Text.DIARY),
@@ -1843,7 +2011,7 @@
          };
          return shelves;
      }
-@@ -222,24 +209,6 @@
+@@ -222,24 +208,6 @@
          skin = Skin.forSettings(this);
          Unsaved.look(this);
          dressTheWindow();
@@ -1868,7 +2036,7 @@
          ScrollView scroll = page = new ScrollView(this);
          scroll.setBackgroundColor(Color.TRANSPARENT);
          scroll.setFillViewport(true);
-@@ -257,14 +226,11 @@
+@@ -257,14 +225,11 @@
                  ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
  
          setContentView(root);
@@ -1884,7 +2052,7 @@
          openStats(getIntent());
      }
  
-@@ -309,7 +275,7 @@
+@@ -309,7 +274,7 @@
          quickCard(liveToggleRow("fast_forward", Local.of("Спонсор-блок"), SponsorBlock.enabled(), on -> SponsorBlock.set(SponsorBlock.KEY_ON, on)),
                  Local.of("Куски, где автор что-то рекламирует, пропускаются сами, а вернуться можно кнопкой «Вернуть»."));
          LinearLayout all = card();
@@ -1893,7 +2061,7 @@
              if (navigating) return;
              navigating = true;
              Motion.navigate(column, 1f, () -> { settingsGroup = 0; settingsPage = null; navigate(); navigating = false; });
-@@ -431,7 +397,7 @@
+@@ -431,7 +396,7 @@
          out.append("⚡ ").append(Local.of("Вовлечённость")).append(": ").append(share(engaged, views)).append('\n');
          if (s.getLong("created") > 0) out.append("🕒 ").append(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.LONG,
                  java.text.DateFormat.SHORT).format(new java.util.Date(s.getLong("created") * 1000L))).append('\n');
@@ -1902,7 +2070,7 @@
          return out.toString();
      }
  
-@@ -514,7 +480,7 @@
+@@ -514,7 +479,7 @@
              if (points == null) { canvas.drawText(Local.of("Загружаю…"), left, getHeight() / 2f, text); return; }
              if (points.length < 2) {
                  canvas.drawText(Local.of("Истории пока мало: точки добавляются,"), left, getHeight() / 2f - dp(8), text);
@@ -1911,7 +2079,7 @@
                  return;
              }
              long t0 = points[0][0], t1 = points[points.length - 1][0];
-@@ -672,18 +638,7 @@
+@@ -672,18 +637,7 @@
      protected void onNewIntent(Intent intent) {
          super.onNewIntent(intent);
          setIntent(intent);
@@ -1930,7 +2098,7 @@
      }
  
      void tutorialStep(int step) {
-@@ -711,14 +666,8 @@
+@@ -711,14 +665,8 @@
      protected void onResume() {
          super.onResume();
          if(Streaks.isEnabled()){StreakAlarm.schedule(this,false);Streaks.round(this);}
@@ -1947,11 +2115,10 @@
      }
  
      @Override protected void onPause(){
-@@ -740,6 +689,136 @@
-     }
+@@ -741,6 +689,148 @@
  
      // --------------------------------------------------------- the screen
-+
+ 
 +    private void menuGroup(LinearLayout list, String icon, int group) {
 +        if (list.getChildCount() != 0) list.addView(line());
 +        list.addView(actionRow(icon, groupName(group), null, () -> openGroup(group)));
@@ -2011,6 +2178,17 @@
 +        LinearLayout content = card();
 +        content.addView(actionRow("tune","Интерфейс","Скрыть вкладки ленты и нижнего меню",()->{
 +            settingsGroup=TABS_PAGE;settingsPage=null;searchQuery="";rebuildAt(0);
++        }));
++        content.addView(line());
++        content.addView(liveToggleRow("visibility_off","Скрывать интерфейс через 3,5 с",WhyProfile.prefs(this).getBoolean(WhyVideo.AUTO,false),
++            on->WhyProfile.prefs(this).edit().putBoolean(WhyVideo.AUTO,on).apply()));
++        content.addView(line());
++        content.addView(actionRow("wallpaper","Обои чатов",WhyChat.label(this),()->WhyChat.choose(this)));
++        content.addView(line());
++        content.addView(actionRow("info","Быстрые действия","Удерживай «Поделиться» или «Главная»",()->{
++            WhySheet guide=new WhySheet(this,"Управление видео");
++            guide.text("Удерживай «Поделиться» или «Главная», чтобы открыть действия с видео. Удерживай аватарку автора для мини-профиля. Коснись экрана, чтобы вернуть скрытые элементы.",15,false);
++            guide.show();
 +        }));
 +        menuGroup(content, "play_circle", 3);
 +        menuGroup(content, "palette", 1);
@@ -2081,10 +2259,12 @@
 +        panel.addView(actionRow("article","История и статистика","Последние 100 видео",()->WhyHistory.open(this)));
 +        return wrap(panel);
 +    }
- 
++
++    void wallChanged(){rebuild();}
      private void rebuild() {
          final int previousScroll = page == null ? 0 : page.getScrollY();
-@@ -769,27 +848,14 @@
+         rebuildAt(scrollRestoreListener == null ? previousScroll : requestedScrollY);
+@@ -769,27 +859,14 @@
          heroView = null;
          if (dock != null) { root.removeView(dock); dock = null; dockShown = false; }
          if (floatingSearch != null) { root.removeView(floatingSearch); floatingSearch = null; }
@@ -2118,7 +2298,7 @@
              donatePage();
              showRestartBar();
              return;
-@@ -831,35 +897,26 @@
+@@ -831,35 +908,26 @@
          }
          Shelf open = shelf(settingsPage);
          if (open != null && open.group != settingsGroup) { settingsPage = null; open = null; }
@@ -2165,7 +2345,7 @@
          if (built != null) {
              for (View page : built) {
                  if (page.getParent() instanceof ViewGroup) ((ViewGroup) page.getParent()).removeView(page);
-@@ -877,45 +934,16 @@
+@@ -877,45 +945,16 @@
              java.util.List<Found> index = harvest(contentStart);
              while (column.getChildCount() > contentStart) column.removeViewAt(contentStart);
              searchResults(index);
@@ -2214,10 +2394,20 @@
      }
  
      /**
-@@ -935,41 +963,18 @@
-         // 2.3.0: the accent is part of the theme now -- a ready theme brings its own, "own colours" has an accent row,
-         // and the wallpaper switch takes the accent from the wallpaper with the rest; a separate page left them apart
- 
+@@ -925,51 +964,18 @@
+      * builds it again.
+      */
+     private void buildContent() {
+-        column.addView(section(Text.APPEARANCE));
+-        LinearLayout icons = card();
+-        icons.addView(iconCarousel());
+-        icons.addView(line());
+-        icons.addView(actionRow("wallpaper", Text.CUSTOM_ICON, null, () -> CustomIcon.pick(this)));
+-        column.addView(wrap(icons));
+-
+-        // 2.3.0: the accent is part of the theme now -- a ready theme brings its own, "own colours" has an accent row,
+-        // and the wallpaper switch takes the accent from the wallpaper with the rest; a separate page left them apart
+-
 -        column.addView(section(Text.MD3_TIKTOK));
 -        LinearLayout loading = card();
 -        final SettingsArt.Loader loader = new SettingsArt.Loader(this, skin, Loading.isEnabled());
@@ -2266,7 +2456,7 @@
          final SettingsPictures.Black black = new SettingsPictures.Black(this, skin, Themes.amoledChosen() && Themes.isDark());
          theme.addView(black);
          theme.addView(liveToggleRow("contrast", Text.AMOLED, Themes.amoledChosen() && Themes.isDark(), on -> {
-@@ -1027,29 +1032,6 @@
+@@ -1027,29 +1033,6 @@
  
          column.addView(section(NICK_FONT));
          column.addView(fontsCard());
@@ -2296,7 +2486,7 @@
  
          column.addView(section(Text.ACCOUNT));
          LinearLayout account = card();
-@@ -1121,8 +1103,6 @@
+@@ -1121,8 +1104,6 @@
          feed.addView(liveToggleRow("favorite_border", Local.of("Кнопка «Не интересно»"), Dislike.on(), Dislike::set));
          feed.addView(line());
          feed.addView(liveToggleRow("history", Local.of("Продолжать с места остановки"), VideoResume.on(), VideoResume::set));
@@ -2305,7 +2495,7 @@
  
          column.addView(wrap(feed));
  
-@@ -1312,35 +1292,6 @@
+@@ -1312,35 +1293,6 @@
                  this::pickResetGroup));
          column.addView(wrap(backup));
  
@@ -2341,7 +2531,7 @@
          column.addView(section(Text.STREAKS));
          LinearLayout streaks = card();
          final SettingsArt.Chat chat = new SettingsArt.Chat(this, skin);
-@@ -1411,8 +1362,8 @@
+@@ -1411,8 +1363,8 @@
          }
          column.addView(wrap(protection));
  
@@ -2352,7 +2542,7 @@
  
          column.addView(section(Text.UPDATE));
          LinearLayout updates = card();
-@@ -1420,20 +1371,10 @@
+@@ -1420,20 +1372,10 @@
                  Updater.newer() ? Text.UPDATE_THERE_IS + " " + Updater.latest() : null,
                  () -> Updater.check(this, true)));
          updates.addView(line());
@@ -2375,7 +2565,7 @@
          column.addView(wrap(updates));
  
          column.addView(section(Text.DIAGNOSTICS));
-@@ -1446,7 +1387,7 @@
+@@ -1446,7 +1388,7 @@
          diagnostics.addView(quiet(Local.of("Нужно, только если присылаешь отчёт о лагах. Пока включено, немного тратит батарею.")));
          diagnostics.addView(line());
          diagnostics.addView(actionRow("article", Text.COPY_DIAGNOSTICS, null,
@@ -2384,7 +2574,7 @@
                          ? Diagnostics.fullReport() : Diagnostics.report())));
          column.addView(wrap(diagnostics));
  
-@@ -1459,75 +1400,6 @@
+@@ -1459,75 +1401,6 @@
          }
          if (DevMode.isOn()) addDeveloperRows(diary);
          column.addView(wrap(diary));
@@ -2460,7 +2650,7 @@
  
          // from LotusTok (@saintcursed), with the ghost and long comments from the TT Extras plugin
          // the interface editor is held back until it is reliable: built, not shown
-@@ -1954,26 +1826,6 @@
+@@ -1954,26 +1827,6 @@
       * been asked. Somebody who opens the settings twenty times should be left
       * alone after the first answer.
       */
@@ -2487,7 +2677,7 @@
      private void tookFree(boolean ok, String trouble) {
          if (needsProof(ok, trouble)) return;
          Screen.say(ok ? Text.FREE_BADGE_GOT : Text.MINE_TOO_OFTEN);
-@@ -1989,37 +1841,10 @@
+@@ -1989,37 +1842,10 @@
          LinearLayout box = new LinearLayout(this);
          box.setOrientation(LinearLayout.VERTICAL);
          box.setPadding(dp(16), 0, dp(16), 0);
@@ -2526,7 +2716,7 @@
          int tile = skin.card;
          int tonal = Design.m3TonalContainer(skin), onTonal = Design.m3OnTonalContainer(skin);
          LinearLayout hero = new LinearLayout(this);
-@@ -2047,7 +1872,7 @@
+@@ -2047,7 +1873,7 @@
          nickAt.topMargin = dp(10);
          hero.addView(nick, nickAt);
          box.addView(hero);
@@ -2535,7 +2725,7 @@
          java.util.List<String[]> choices = new java.util.ArrayList<>();
          choices.add(new String[]{"", Local.of("Обычный")});
          for (NickFonts.Font font : NickFonts.all()) choices.add(new String[]{font.id, font.title});
-@@ -2116,15 +1941,7 @@
+@@ -2116,15 +1942,7 @@
                  markAt.rightMargin = dp(10);
                  cell.addView(mark, markAt);
              }
@@ -2551,7 +2741,7 @@
                  if (id.equals(NickFonts.mineWorn())) return;
                  NickFonts.wear(id, (ok, trouble) -> {
                      if (needsProof(ok, trouble)) return;
-@@ -2151,11 +1968,8 @@
+@@ -2151,11 +1969,8 @@
          tall.topMargin = dp(12);
          tall.bottomMargin = dp(8);
          card.addView(large, tall);
@@ -2565,7 +2755,7 @@
          final java.util.List<M3Switch> toggles = new java.util.ArrayList<>();
          for (final String id : held) {
              Frames.Frame frame = Frames.byId(id);
-@@ -2192,7 +2006,7 @@
+@@ -2192,7 +2007,7 @@
              row.setOnClickListener(v -> toggle.performClick());
              card.addView(row);
          }
@@ -2574,7 +2764,7 @@
          return card;
      }
  
-@@ -2442,11 +2256,6 @@
+@@ -2442,11 +2257,6 @@
  
      private LinearLayout gradientCard() {
          LinearLayout card = card();
@@ -2586,7 +2776,7 @@
          if (gradientColours == null) gradientColours = Gradient.starting();
          if (gradientSlot >= gradientColours.size()) gradientSlot = 0;
  
-@@ -2486,7 +2295,7 @@
+@@ -2486,7 +2296,7 @@
                      Popup.show(this, Text.GRADIENT,
                              ok ? Text.GRADIENT_SAVED : trouble, Text.TEST_CLOSE);
                  })));
@@ -2595,7 +2785,7 @@
          return card;
      }
  
-@@ -2571,11 +2380,7 @@
+@@ -2571,11 +2381,7 @@
       * copy this, write there.
       */
      private void donatePage() {
@@ -2604,12 +2794,16 @@
 -        column.addView(wrap(what));
 -
 -        column.addView(section(Text.DONATE_STEP_PAY));
-+        column.addView(section("@narezany"));
++        column.addView(section("Ссылки автора"));
          LinearLayout pay = card();
          pay.addView(linkRow("star", Text.YOOMONEY, Text.YOOMONEY_NOTE, YOOMONEY));
          pay.addView(line());
-@@ -2586,18 +2391,7 @@
-         pay.addView(linkRow("star", Text.STARS, Text.STARS_NOTE, STARS));
+@@ -2583,21 +2389,10 @@
+         pay.addView(line());
+         pay.addView(linkRow("public", Text.FUNPAY, Text.FUNPAY_NOTE, FUNPAY));
+         pay.addView(line());
+-        pay.addView(linkRow("star", Text.STARS, Text.STARS_NOTE, STARS));
++        pay.addView(linkRow("star", Text.STARS, "300 ⭐ на аккаунт автора", STARS));
          column.addView(wrap(pay));
  
 -        column.addView(section(Text.DONATE_STEP_ID));
@@ -2624,11 +2818,11 @@
 -                () -> open(CHANNEL_WRITE)));
 -        write.addView(quiet(Text.DONATE_AFTER));
 -        column.addView(wrap(write));
-+        column.addView(wrap(actionRow("chat", "@narezany", null, () -> open(CHANNEL_WRITE))));
++        column.addView(wrap(actionRow("chat", "Написать автору", null, () -> open(CHANNEL_WRITE))));
      }
  
      private void rebuildAfterSwitchAnimation() {
-@@ -2800,9 +2594,6 @@
+@@ -2800,9 +2595,6 @@
              prove.addView(proveRow());
              column.addView(wrap(prove));
          }
@@ -2638,7 +2832,7 @@
          column.addView(wrap(getCard("margyid",
                  Local.of("Привязать аккаунт TikTok к Margy ID. Единый аккаунт для сервисов Margy, значок выдаётся сразу после привязки."),
                  Local.of("Привязать к Margy ID"), this::openMargyId)));
-@@ -2840,7 +2631,7 @@
+@@ -2840,7 +2632,7 @@
              return;
          }
          final Panel panel = Panel.with(this, skin, Local.of("Код из Margy Chat"));
@@ -2647,7 +2841,7 @@
          final android.widget.EditText code = panel.field("ABC123");
          code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
          code.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(6), new android.text.InputFilter.AllCaps()});
-@@ -3316,7 +3107,7 @@
+@@ -3316,7 +3108,7 @@
              Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
              intent.addCategory(Intent.CATEGORY_OPENABLE);
              intent.setType("application/json");
@@ -2656,7 +2850,114 @@
              startActivityForResult(intent, CREATE_BACKUP);
          } catch (Throwable error) {
              Toast.makeText(this, String.valueOf(error), Toast.LENGTH_LONG).show();
-@@ -4398,54 +4189,17 @@
+@@ -3999,106 +3791,6 @@
+     }
+ 
+     /** The launcher icons as pictures to scroll through, the chosen one ringed. */
+-    private View iconCarousel() {
+-        LinearLayout box = new LinearLayout(this);
+-        box.setOrientation(LinearLayout.VERTICAL);
+-        LinearLayout head = row();
+-        head.addView(icon("image"));
+-        head.addView(label(Text.ICON), grow());
+-        final TextView named = detail(Launcher.nameOf(Launcher.chosen()));
+-        named.setTextColor(skin.text);
+-        head.addView(named);
+-        box.addView(sized(head, 52));
+-
+-        LinearLayout strip = new LinearLayout(this);
+-        final java.util.List<View> frames = new java.util.ArrayList<View>();
+-        View chosen = null;
+-        for (String which : Launcher.shown()) {
+-            View tile = iconTile(which, frames, named);
+-            if (which.equals(Launcher.chosen())) chosen = tile;
+-            strip.addView(tile);
+-        }
+-        // the icons from before 2.1.0, only for whoever had the mod then
+-        if (Launcher.legacyOffered()) {
+-            TextView legacy = new TextView(this);
+-            legacy.setText(Text.ICON_LEGACY);
+-            legacy.setTextColor(accentInk());
+-            M3Type.titleSmall(legacy);
+-            legacy.setGravity(Gravity.CENTER);
+-            legacy.setPadding(dp(14), 0, dp(6), dp(22));
+-            strip.addView(legacy, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+-            for (String which : Launcher.LEGACY) {
+-                View tile = iconTile(which, frames, named);
+-                if (which.equals(Launcher.chosen())) chosen = tile;
+-                strip.addView(tile);
+-            }
+-        }
+-        android.widget.HorizontalScrollView scroll = carousel(strip);
+-        box.addView(scroll);
+-        centre(scroll, chosen);
+-        return box;
+-    }
+-
+-    private View iconTile(final String which, final java.util.List<View> frames, final TextView named) {
+-        LinearLayout tile = new LinearLayout(this);
+-        tile.setOrientation(LinearLayout.VERTICAL);
+-        tile.setGravity(Gravity.CENTER_HORIZONTAL);
+-        tile.setPadding(dp(4), dp(2), dp(4), dp(2));
+-        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+-        frame.setPadding(dp(4), dp(4), dp(4), dp(4));
+-        frame.setTag(which);
+-        ImageView picture = new ImageView(this);
+-        Bitmap shot = Launcher.preview(which);
+-        if (shot != null) picture.setImageBitmap(shot);
+-        picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+-        picture.setOutlineProvider(new android.view.ViewOutlineProvider() {
+-            @Override
+-            public void getOutline(View view, android.graphics.Outline outline) {
+-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(16));
+-            }
+-        });
+-        picture.setClipToOutline(true);
+-        frame.addView(picture, new android.widget.FrameLayout.LayoutParams(dp(60), dp(60)));
+-        // wrapped, or the column stretched it to the label's width and the ring came out oblong
+-        tile.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+-        frames.add(frame);
+-        TextView name = new TextView(this);
+-        name.setText(Launcher.nameOf(which));
+-        M3Type.line(name, 12, 0.4f);
+-        name.setGravity(Gravity.CENTER);
+-        name.setMaxLines(2);
+-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+-        name.setPadding(0, dp(4), 0, 0);
+-        name.setTag("name");
+-        tile.addView(name, new LinearLayout.LayoutParams(dp(80), ViewGroup.LayoutParams.WRAP_CONTENT));
+-        ring(frames, Launcher.chosen());
+-        tile.setOnClickListener(v -> {
+-            Launcher.choose(this, which);
+-            ring(frames, which);
+-            named.setText(Launcher.nameOf(which));
+-        });
+-        Motion.press(tile);
+-        return tile;
+-    }
+-
+-    /** The chosen one ringed in the accent and named in full colour; the rest quiet. */
+-    private void ring(java.util.List<View> frames, String chosen) {
+-        for (View frame : frames) {
+-            boolean on = chosen.equals(frame.getTag());
+-            GradientDrawable ring = new GradientDrawable();
+-            ring.setCornerRadius(dp(20));
+-            ring.setColor(0);
+-            if (on) ring.setStroke(dp(3), Accent.colour());
+-            frame.setBackground(ring);
+-            View tile = (View) frame.getParent();
+-            if (tile instanceof ViewGroup) {
+-                View name = ((ViewGroup) tile).findViewWithTag("name");
+-                if (name instanceof TextView) ((TextView) name).setTextColor(on ? skin.text : skin.muted());
+-            }
+-        }
+-    }
+-
+-    /** narezany's profile with the avatar in the chosen shape, and the shapes to choose from under it. */
+     private View avatarShapes() {
+         LinearLayout box = new LinearLayout(this);
+         box.setOrientation(LinearLayout.VERTICAL);
+@@ -4398,54 +4090,17 @@
       * by a lobe, when it is on; anything else is a tonal shape that stays put.
       */
      private View icon(String name, boolean toggle, int sizeDp) {
@@ -2722,7 +3023,7 @@
      }
  
      private Bitmap pictureFor(String name) {
-@@ -4663,7 +4417,7 @@
+@@ -4663,7 +4318,7 @@
              shown.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);shown.setPadding(dp(8), 0, dp(6), 0);
              row.addView(shown);
          }
@@ -2731,7 +3032,7 @@
              ImageView chevron = new ImageView(this);
              chevron.setImageDrawable(SettingsGlyph.make("chevron_right", skin.muted()));
              row.addView(chevron, new LinearLayout.LayoutParams(dp(24), dp(24)));
-@@ -4686,7 +4440,7 @@
+@@ -4686,7 +4341,7 @@
          // than moving the name into print nobody reads
          // a named update reads "MargyT Fun Update (2.2.1)": a name is easier to remember than numbers
          String mod = Version.NAME.length() > 0 ? Version.NAME + " (" + Version.MOD + ")" : Version.MOD;
@@ -2740,15 +3041,25 @@
                  + (Version.LITE ? " beta  ·  TikTok Lite " : "  ·  TikTok ") + Version.TIKTOK
                  + "\n" + Text.MADE_BY);
          view.setTextColor(skin.muted());
-@@ -4937,6 +4691,7 @@
+@@ -4937,6 +4592,8 @@
          Uri source = data.getData();
          if (source == null) return;
  
++        if(request==WhyChat.PICK){WhyChat.picked(this,source);return;}
 +        if(request==WhyThemes.SAVE||request==WhyThemes.LOAD){WhyThemes.result(this,request,source);return;}
          if (request == CREATE_BACKUP) {
              Screen.progress(Text.BACKUP_WRITING, 0);
              Net.away("backup", () -> {
-@@ -5205,7 +4960,7 @@
+@@ -5102,7 +4759,7 @@
+     private void ownerLinks() {
+         try {
+             new ModDialog.Builder(this, skin)
+-                    .setTitle("@narezany")
++                    .setTitle("Автор исходного проекта")
+                     .setItems(new CharSequence[]{"Telegram", "TikTok"}, (dialog, which) ->
+                             open(which == 0 ? OWNER_TELEGRAM : OWNER_TIKTOK))
+                     .setNegativeButton(Text.CANCEL, null)
+@@ -5205,7 +4862,7 @@
          into.addView(actionRow("tune", Text.DEV_FLAGS, Text.DEV_FLAGS_NOTE, this::showFlags));
          into.addView(line());
          into.addView(actionRow("article", Text.DEV_FULL_REPORT, Text.DEV_FULL_NOTE,
@@ -2757,7 +3068,7 @@
          into.addView(line());
          into.addView(toggleRow("tune", Text.DEV_SWITCH, true, on -> {
              if (!on) {
-@@ -5692,12 +5447,12 @@
+@@ -5692,12 +5349,12 @@
  
      private void copyDiary() {
          try {
@@ -2772,7 +3083,7 @@
              Toast.makeText(this, Text.COPIED, Toast.LENGTH_SHORT).show();
          } catch (Throwable error) {
              Toast.makeText(this, String.valueOf(error), Toast.LENGTH_LONG).show();
-@@ -5710,42 +5465,15 @@
+@@ -5710,42 +5367,15 @@
          LinearLayout bar = new LinearLayout(this);
          bar.setOrientation(LinearLayout.HORIZONTAL);
          bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -2824,7 +3135,16 @@
          return bar;
      }
  
-@@ -5790,52 +5518,20 @@
+@@ -5760,7 +5390,7 @@
+             android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+             android.graphics.RectF whole = new android.graphics.RectF(0, 0, size, size);
+             // the icon a fresh install has: the Vice City one, cut to the same rounded square
+-            android.graphics.Bitmap vice = Launcher.preview(Launcher.DEFAULT);
++            android.graphics.Bitmap vice = Badges.note();
+             if (vice != null) {
+                 android.graphics.Path round = new android.graphics.Path();
+                 round.addRoundRect(whole, size * 0.28f, size * 0.28f, android.graphics.Path.Direction.CW);
+@@ -5790,52 +5420,20 @@
      private boolean searchOpen;
  
      private View title(String text) {
@@ -2891,7 +3211,7 @@
      }
  
      /**
-@@ -5844,7 +5540,7 @@
+@@ -5844,7 +5442,7 @@
       * and the results are real shortcuts into matching setting groups.
       */
      private View searchBox() {
@@ -2900,7 +3220,7 @@
              final boolean open = searchOpen || searchQuery.length() > 0;
              ImageView button = new ImageView(this);
              button.setImageDrawable(open ? SettingsGlyph.make("close", skin.text) : new Expressive.Magnifier(skin.text));
-@@ -6133,7 +5829,7 @@
+@@ -6133,7 +5731,7 @@
              found += searchHit(results, Text.THEME, Text.SEARCH_THEME, () -> { themeColoursOpen = true; });
              found += searchHit(results, Text.FEED, Text.SEARCH_FEED, () -> { });
              found += searchHit(results, Text.FONT, Text.SEARCH_FONT, () -> { fontOpen = true; });
@@ -2909,7 +3229,7 @@
          }
          if (found == 0) results.addView(caption(Text.SEARCH_NONE));
          column.addView(wrap(results));
-@@ -6207,22 +5903,10 @@
+@@ -6207,22 +5805,10 @@
          renderDisclosureKey=null;
          TextView view = new TextView(this);
          view.setText(text);
@@ -2936,7 +3256,7 @@
          sectionTargets.put(text, view);
          return view;
      }
-@@ -6234,47 +5918,13 @@
+@@ -6234,47 +5820,13 @@
              case 3: return Local.of("Лента и видео");
              case 4: return Local.of("Инструменты");
              case 5: return Local.of("О проекте");
@@ -2990,7 +3310,7 @@
  
      private void rise() {
          if (!Motion.enabled(this)) return;
-@@ -6301,9 +5951,7 @@
+@@ -6301,9 +5853,7 @@
                  || id.equals("video") || id.equals("region") || id.equals("motion") || id.equals("style"));
      }
  
@@ -3001,7 +3321,7 @@
  
      private View updateCard() {
          final boolean md3 = !Design.frosted();
-@@ -6317,7 +5965,7 @@
+@@ -6317,7 +5867,7 @@
          LinearLayout lines = new LinearLayout(this);
          lines.setOrientation(LinearLayout.VERTICAL);
          TextView number = new TextView(this);
@@ -3010,7 +3330,7 @@
          number.setTextColor(skin.text);
          number.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
          number.setTypeface(Typeface.create("sans-serif", md3 ? Typeface.BOLD : Typeface.NORMAL));
-@@ -6386,7 +6034,7 @@
+@@ -6386,7 +5936,7 @@
          thanks.addView(thanksName, grow());
          thanks.setContentDescription(Text.THANKS);
          Motion.touch(thanks);
@@ -3019,7 +3339,7 @@
          box.addView(thanks, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
          LinearLayout.LayoutParams cardAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
          cardAt.topMargin = dp(md3 ? 3 : 8);
-@@ -6449,6 +6097,7 @@
+@@ -6449,6 +5999,7 @@
  
      private void openGroup(final int chosen) {
          if (navigating) return;
@@ -3027,7 +3347,7 @@
          navigating = true;
          Motion.navigate(column, 1f, () -> { settingsGroup = chosen; settingsPage = null; navigate(); navigating = false; });
      }
-@@ -6506,7 +6155,7 @@
+@@ -6506,7 +6057,7 @@
  
      private String ownName() {
          String name = Account.profileName();
@@ -3036,7 +3356,7 @@
          String uid = Account.id();
          if (uid == null) return name;
          try {
-@@ -6791,7 +6440,7 @@
+@@ -6791,7 +6342,7 @@
          brand.setGravity(Gravity.CENTER_HORIZONTAL);
          brand.setPadding(dp(20), dp(16), dp(20), dp(18));
          TextView word = new TextView(this);
@@ -3045,7 +3365,7 @@
          word.setTextColor(0xFFFFFFFF);
          word.setTextSize(TypedValue.COMPLEX_UNIT_SP, 37);
          word.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
-@@ -6948,7 +6597,7 @@
+@@ -6948,7 +6499,7 @@
              pill.addView(logo, logoAt);
          }
          TextView word = new TextView(this);
@@ -3054,7 +3374,20 @@
          word.setTextColor(ink);
          word.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
          word.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-@@ -7661,19 +7310,6 @@
+@@ -7648,32 +7199,11 @@
+         l1.rightMargin = gap / 2;
+         lowRow.addView(regTile, l1);
+ 
+-        int iconBg = md3Harmonic(20, 38, 84);
+-        FrameLayout.LayoutParams fanAt = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64), Gravity.END | Gravity.CENTER_VERTICAL);
+-        fanAt.topMargin = -dp(4);
+-        View iconTile = md3BentoTile(Local.of("Значок"), md3IconFan(iconBg), fanAt, null, iconBg,
+-                new float[] {cBig, cBig, cMed, cMed, cMed, cMed, cMed, cMed}, false, v -> openShelf("style"));
+-        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, dp(98), 1f);
+-        l2.leftMargin = gap / 2;
+-        lowRow.addView(iconTile, l2);
+         LinearLayout.LayoutParams lowAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+         lowAt.topMargin = gap;
          box.addView(lowRow, lowAt);
  
          int plBg = md3Harmonic(-14, 28, 27);
@@ -3074,7 +3407,7 @@
          return box;
      }
  
-@@ -7785,7 +7421,7 @@
+@@ -7785,7 +7315,7 @@
      }
  
      private void aboutPanel() {
@@ -3083,7 +3416,7 @@
                  .text((Version.NAME.length() > 0 ? Version.NAME + "\n" : "") + "TikTok " + Version.TIKTOK + "\n\n" + Text.MADE_BY)
                  .primary(Local.of("Проверить обновления"), () -> Updater.check(this, true))
                  .quiet(Text.BACKUP_EXPORT, this::createBackup)
-@@ -7800,7 +7436,7 @@
+@@ -7800,7 +7330,7 @@
          bar.setBackgroundColor((skin.page & 0xFFFFFF) | 0xF0000000);
          bar.setPadding(0, statusBar(), 0, 0);
          TextView name = new TextView(this);
@@ -3092,7 +3425,7 @@
          name.setTextColor(skin.text);
          name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
          name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-@@ -7833,141 +7469,6 @@
+@@ -7833,141 +7363,6 @@
          if (tap != null) box.setOnClickListener(tap);
          Motion.touch(box);
          return box;
@@ -3234,7 +3567,16 @@
      }
  
      private android.graphics.drawable.Drawable mica() {
-@@ -8285,8 +7786,8 @@
+@@ -8095,7 +7490,7 @@
+     private View appIconPreview() {
+         ImageView view = new ImageView(this);
+         Bitmap icon = null;
+-        try { icon = Launcher.preview(Launcher.chosen()); } catch (Throwable ignored) { }
++        try { icon = Badges.note(); } catch (Throwable ignored) { }
+         if (icon != null) view.setImageBitmap(icon); else view.setImageDrawable(launcherIcon());
+         view.setScaleType(ImageView.ScaleType.CENTER_CROP);
+         view.setOutlineProvider(new android.view.ViewOutlineProvider() {
+@@ -8285,8 +7680,8 @@
  
          LinearLayout seg = new LinearLayout(this);
          seg.setOrientation(LinearLayout.HORIZONTAL);
@@ -3245,7 +3587,7 @@
          for (int i = 0; i < keys.length; i++) {
              final String key = keys[i];
              boolean on = key.equals(Design.key());
-@@ -8434,49 +7935,18 @@
+@@ -8434,49 +7829,18 @@
      }
  
      private View shelfGrid(java.util.List<Shelf> pages) {
@@ -3307,7 +3649,7 @@
      }
  
      private View shelfPill(final Shelf one, float[] corners) {
-@@ -8496,7 +7966,7 @@
+@@ -8496,7 +7860,7 @@
          tile.setContentDescription(one.title);
          Motion.touch(tile);
          tile.setOnClickListener(v -> {
@@ -3316,7 +3658,7 @@
              if (navigating) return;
              navigating = true;
              Motion.navigate(column, 1f, () -> { settingsPage = one.id; page.scrollTo(0, 0); navigate(); navigating = false; });
-@@ -8519,46 +7989,6 @@
+@@ -8519,46 +7883,6 @@
          return tile;
      }
  
@@ -3363,7 +3705,7 @@
      private int groupOf(String section) {
          Shelf one = shelfOfSection(section);
          return one == null ? 4 : one.group;
-@@ -8586,7 +8016,7 @@
+@@ -8586,7 +7910,7 @@
              entry.setMinimumHeight(dp(72)); Motion.touch(entry);
              entry.setOnClickListener(v -> {
                  // the thanks are a whole screen of space, not a page of rows
@@ -3372,7 +3714,7 @@
                  if (navigating) return; navigating = true;
                  Motion.navigate(column, 1f, () -> { settingsPage = one.id; navigate(); navigating = false; });
              });
-@@ -8721,9 +8151,9 @@
+@@ -8721,9 +8045,9 @@
      private static final String PARTY_GAME = Party.title();
      private static final String PARTY_NOTE = Party.note();
      private static final String NICK_FONT = Local.of("Шрифт ника"),
@@ -3384,7 +3726,7 @@
              MOTION = Local.of("Защита от укачивания"),
              MOTION_NOTE = Local.of("Точки на экране, чтобы не тошнило в дороге");
      private static final boolean EDITOR_READY = false;
-@@ -8761,6 +8191,7 @@
+@@ -8761,6 +8085,7 @@
              SPONSOR_NOTE = Local.of("Пропуск рекламы, которую читают авторы");
  
      private boolean navigating;
@@ -3392,7 +3734,7 @@
      private boolean homeHero;
      /** The pages as last built, reused while only moving between them. */
      private java.util.List<View> built;
-@@ -8798,8 +8229,8 @@
+@@ -8798,8 +8123,8 @@
          if(navigating)return;
          if (settingsGroup == STATS_PAGE) { finish(); return; }
          if (settingsGroup == QUICK_PAGE) { finish(); return; }
@@ -3403,7 +3745,7 @@
              navigating=true;Motion.navigate(column,-1f,()->{settingsPage=null;navigate();navigating=false;});
          }
          else if (settingsGroup == COUNTRY_PAGE) {
-@@ -8836,7 +8267,7 @@
+@@ -8836,7 +8161,7 @@
      private void chooseDesign() {
          Panel panel=Panel.with(this,skin,Text.DESIGN);
          panel.text(Text.DESIGN_NOTE).section(null);
@@ -3412,7 +3754,7 @@
          panel.option("Liquid Glass","glass".equals(Design.key()),true,()->applyDesign("glass"));
          panel.option("Fluent","fluent".equals(Design.key()),true,()->applyDesign("fluent"));
          panel.show();
-@@ -8945,7 +8376,7 @@
+@@ -8945,7 +8270,7 @@
  
      /** The side margin of the page: 16 in Material 3, as a compact window has it. */
      private int edge() {
@@ -3421,7 +3763,7 @@
      }
  
      /** The accent as text on the page: lighter on dark, darker on light. */
-@@ -8965,17 +8396,13 @@
+@@ -8965,17 +8290,13 @@
      }
  
      private View line() {
@@ -3446,7 +3788,7 @@
      }
  
      private static int iosColour(String name) {
-@@ -9025,10 +8452,8 @@
+@@ -9025,10 +8346,8 @@
          LinearLayout row = new LinearLayout(this);
          row.setOrientation(LinearLayout.HORIZONTAL);
          row.setGravity(Gravity.CENTER_VERTICAL);
@@ -3459,7 +3801,7 @@
          Motion.press(row);
          return row;
      }
-@@ -9037,8 +8462,7 @@
+@@ -9037,8 +8356,7 @@
          TextView view = new TextView(this);
          view.setText(text);
          view.setTextColor(skin.text);
@@ -3469,7 +3811,7 @@
          view.setIncludeFontPadding(false);view.setPadding(0,0,dp(12),0);
          return view;
      }
-@@ -9062,8 +8486,7 @@
+@@ -9062,8 +8380,7 @@
      }
  
      private View sized(View view, int height) {
@@ -3479,17 +3821,156 @@
          view.setLayoutParams(new LinearLayout.LayoutParams(
                  ViewGroup.LayoutParams.MATCH_PARENT,
                  height <= 1 ? dp(height) : ViewGroup.LayoutParams.WRAP_CONTENT));
+--- a/inject/java/cat/narezany/margyt/SettingsArt.java
++++ b/inject/java/cat/narezany/margyt/SettingsArt.java
+@@ -154,7 +154,7 @@
+             wantUi = m[0]; wantEye = m[1]; wantBar = m[2]; wantSimple = m[3];
+             wantLiked = m[4]; wantCapsule = m[5]; wantSeek = m[6]; wantDate = m[7];
+             wantRail = new float[] {m[8], m[9], m[10], m[11]};
+-            avatar = Launcher.preview("tilcayo");
++            avatar = Badges.note();
+             setMinimumHeight(Math.round(dp(context, 250)));
+         }
+ 
+@@ -464,10 +464,10 @@
+ 
+         private void caption(Canvas canvas, float w, float h, int alpha, float s) {
+             float y = h * (0.74f + 0.03f * s);
+-            words(canvas, "@narezany", 5 * u, y, 5f * u, alpha, true, Paint.Align.LEFT);
++            words(canvas, "@WhyTokMod", 5 * u, y, 5f * u, alpha, true, Paint.Align.LEFT);
+             if (date.value > 0.01f) {
+                 text.setTextSize(5f * u);
+-                float after = 5 * u + text.measureText("@narezany");
++                float after = 5 * u + text.measureText("@WhyTokMod");
+                 words(canvas, " · " + Local.of("3 дня назад"), after, y, 4.2f * u, Math.round(alpha * date.value * 0.8f), false, Paint.Align.LEFT);
+             }
+             if (seek.value > 0.01f) {
+@@ -546,7 +546,7 @@
+         Chat(Context context, Skin skin) {
+             super(context);
+             this.skin = skin;
+-            avatar = Launcher.preview("tilcayo");
++            avatar = Badges.note();
+         }
+ 
+         Chat state(boolean on, Bitmap sticker) {
+@@ -583,7 +583,7 @@
+             // the head of the conversation
+             float hy = top + 26 * d;
+             if (avatar != null) round(canvas, avatar, left + 30 * d, hy, 14 * d, 255);
+-            words(canvas, "narezany", left + 52 * d, hy - 1 * d, 15 * d, skin.text, true);
++            words(canvas, "WhyTok", left + 52 * d, hy - 1 * d, 15 * d, skin.text, true);
+             words(canvas, "🔥 128", left + 52 * d, hy + 15 * d, 12 * d, skin.muted(), false);
+             paint.setColor(Expressive.mix(skin.page, skin.text, 0.1f));
+             canvas.drawRect(left, top + 50 * d, right, top + 50 * d + Math.max(1, d), paint);
+@@ -675,7 +675,7 @@
+         Profile(Context context, Skin skin) {
+             super(context);
+             this.skin = skin;
+-            avatar = Launcher.preview("tilcayo");
++            avatar = Badges.note();
+             to = AvatarShape.chosen();
+             from = lastShape == null ? to : lastShape;
+         }
+@@ -714,8 +714,8 @@
+             if (!from.equals(to) && settled < 1f) avatarIn(canvas, from, cx, cy, r, Math.round(255 * (1f - settled)), 1f);
+             avatarIn(canvas, to, cx, cy, r, Math.round(255 * settled), 0.85f + 0.15f * t);
+             text.setTextAlign(Paint.Align.CENTER);
+-            words(canvas, "narezany", cx, cy + r + 24 * d, 17 * d, skin.text, true);
+-            words(canvas, "@narezany", cx, cy + r + 42 * d, 13 * d, skin.muted(), false);
++            words(canvas, "WhyTok", cx, cy + r + 24 * d, 17 * d, skin.text, true);
++            words(canvas, "@WhyTokMod", cx, cy + r + 42 * d, 13 * d, skin.muted(), false);
+             float y = cy + r + 72 * d, gap = getWidth() / 4f;
+             String[][] stats = {{"17", Local.of("Подписки")}, {"4,2K", Local.of("Подписчики")}, {"52K", Local.of("Лайки")}};
+             for (int i = 0; i < 3; i++) {
+--- a/inject/java/cat/narezany/margyt/SettingsPictures.java
++++ b/inject/java/cat/narezany/margyt/SettingsPictures.java
+@@ -385,7 +385,7 @@
+         Layout(Context context, Skin skin, boolean newOne) {
+             super(context, skin, 200);
+             want = newOne ? 1f : 0f;
+-            avatar = Launcher.preview("tilcayo");
++            avatar = Badges.note();
+         }
+ 
+         void set(boolean newOne) {
+@@ -424,8 +424,8 @@
+             float nameY = (cy + r + 22 * d) * (1 - t) + (cy + 6 * d) * t;
+             Paint.Align align = t < 0.5f ? Paint.Align.CENTER : Paint.Align.LEFT;
+             int fade = Math.round(255 * Math.abs(t - 0.5f) * 2);
+-            words(canvas, "narezany", nameX, nameY, 16, faint(skin.text, fade / 255f), true, align);
+-            words(canvas, "@narezany", nameX, nameY + 17 * d, 12, faint(skin.muted(), fade / 255f), false, align);
++            words(canvas, "WhyTok", nameX, nameY, 16, faint(skin.text, fade / 255f), true, align);
++            words(canvas, "@WhyTokMod", nameX, nameY + 17 * d, 12, faint(skin.muted(), fade / 255f), false, align);
+             float statsY = Math.max(nameY + 46 * d, cy + r + 34 * d);
+             String[] stats = {"17 " + Local.of("подписки"), "4,2K " + Local.of("подписчики"), "52K " + Local.of("лайки")};
+             if (t < 0.5f) {
+@@ -537,7 +537,7 @@
+         @Override
+         protected void onDraw(Canvas canvas) {
+             float w = getWidth(), cy = getHeight() / 2f;
+-            String name = "narezany";
++            String name = "WhyTok";
+             text.setTextSize(22 * d);
+             text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+             float nameWidth = text.measureText(name), size = 24 * d, gap = 6 * d;
+@@ -578,7 +578,7 @@
+         Copying(Context context, Skin skin, boolean on) {
+             super(context, skin, 156);
+             this.on = on;
+-            avatar = Launcher.preview("tilcayo");
++            avatar = Badges.note();
+         }
+ 
+         void set(boolean on) {
+@@ -590,7 +590,7 @@
+         protected void onDraw(Canvas canvas) {
+             float left = 22 * d, top = 18 * d;
+             round(canvas, avatar, left + 16 * d, top + 16 * d, 16 * d, 255);
+-            words(canvas, "narezany", left + 42 * d, top + 10 * d, 12, skin.muted(), true, Paint.Align.LEFT);
++            words(canvas, "WhyTok", left + 42 * d, top + 10 * d, 12, skin.muted(), true, Paint.Align.LEFT);
+             String first = Local.of("это "), picked = Local.of("лучший мод"), rest = Local.of(" на тикток 🔥");
+             text.setTextSize(15 * d);
+             text.setTypeface(Typeface.DEFAULT);
+@@ -662,7 +662,7 @@
+         @Override
+         protected void onDraw(Canvas canvas) {
+             String[][] said = {
+-                    {"narezany", Local.of("прислал(а) тебе видео")},
++                    {"WhyTok", Local.of("прислал(а) тебе видео")},
+                     {"TikTok Shop", Local.of("скидки до 90% только сегодня")},
+                     {"TikTok", Local.of("новое видео от тех, на кого ты подписан")}};
+             float left = 20 * d, right = getWidth() - 20 * d, top = 14 * d;
+@@ -745,7 +745,7 @@
+ 
+         Scream(Context context, Skin skin) {
+             super(context, skin, 170);
+-            face = Launcher.preview("tilcayo");
++            face = Badges.note();
+         }
+ 
+         @Override
+@@ -867,7 +867,7 @@
+                 float x = low ? left + w - 10 * d : left + 10 * d, y = low ? top + h - 28 * d : top + 22 * d;
+                 Paint.Align align = low ? Paint.Align.RIGHT : Paint.Align.LEFT;
+                 words(canvas, "\u266A TikTok", x, y, 13, faint(0xFFFFFFFF, 0.9f * mark), true, align);
+-                words(canvas, "@narezany", x, y + 15 * d, 10, faint(0xFFFFFFFF, 0.8f * mark), false, align);
++                words(canvas, "@WhyTokMod", x, y + 15 * d, 10, faint(0xFFFFFFFF, 0.8f * mark), false, align);
+                 again();
+             }
+             if (clean.value > 0.01f) words(canvas, "\u2713", left + w / 2f, top + h / 2f + 10 * d, 28,
 --- a/inject/java/cat/narezany/margyt/SettingsRow.java
 +++ b/inject/java/cat/narezany/margyt/SettingsRow.java
-@@ -52,6 +52,7 @@
+@@ -52,6 +52,8 @@
  
      @Override
      public void onActivityResumed(Activity activity) {
 +        WhyEco.foreground(activity);
++        WhyVideo.resume(activity);
          long probe = Probe.start();
          // TikTok's light or dark always follows the phone (SystemTheme, from ttcuz)
          SystemTheme.screen(activity);
-@@ -59,9 +60,7 @@
+@@ -59,9 +61,7 @@
          // 2.4, from ttcuz: touches seen for the video opening out of its profile card; the feed's scroll effect
          TouchHook.hook(activity);
          Ambient.resumed(activity);
@@ -3500,7 +3981,7 @@
          Plugins.onActivityResumed(activity);
          Plugins.screen(activity);
          FlagGuard.shown();
-@@ -79,18 +78,18 @@
+@@ -79,18 +79,18 @@
              if (decor != null) decor.post(() -> { try { Themes.relook(); } catch (Throwable ignored) {} });
          }
          Screen.at(activity);
@@ -3522,16 +4003,17 @@
          }
          Probe.stop(Probe.SHOWN, probe);
  
-@@ -179,6 +178,8 @@
+@@ -179,6 +179,9 @@
  
      @Override
      public void onActivityPaused(Activity activity) {
++        WhyVideo.pause(activity);
 +        WhyEco.background();
 +        Updater.paused(activity);
          Plugins.onActivityPaused(activity);
          MotionCues.paused(activity);
          Tutorial.paused(activity);
-@@ -356,7 +357,7 @@
+@@ -356,7 +359,7 @@
          circle.setColor(0xFF000000);
          glyph.setBackground(circle);
          glyph.setClipToOutline(true);
@@ -3797,22 +4279,31 @@
      /** 0 for Russian, 1 for Ukrainian, 2 for everything else: for {@link Local}. */
 --- a/inject/java/cat/narezany/margyt/TouchHook.java
 +++ b/inject/java/cat/narezany/margyt/TouchHook.java
-@@ -36,7 +36,6 @@
+@@ -36,10 +36,10 @@
                          if (args != null && args.length == 1 && args[0] instanceof MotionEvent
                                  && method.getName().equals("dispatchTouchEvent")) {
                              try {
 -                                if (MusicTab.touch(activity, (MotionEvent) args[0])) return true;
++                                if(WhyVideo.touch(activity,(MotionEvent)args[0],base))return true;
                                  if (PresentsTab.touch(activity, (MotionEvent) args[0])) return true;
                              } catch (Throwable error) {
-                                 Diary.note("music tab touch: " + error);
-@@ -55,7 +54,6 @@
-                         if (args != null && args.length == 1 && args[0] instanceof android.view.KeyEvent
-                                 && method.getName().equals("dispatchKeyEvent")) {
-                             android.view.KeyEvent key = (android.view.KeyEvent) args[0];
--                            if (key.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK && MusicTab.back(activity, key)) return true;
+-                                Diary.note("music tab touch: " + error);
++                                Diary.note("feed touch: " + error);
+                             }
+                             try {
+                                 UiMotion.touch(activity, (MotionEvent) args[0]);
+@@ -52,11 +52,6 @@
+                                 VideoOpenTransition.clear(activity);
+                             }
                          }
+-                        if (args != null && args.length == 1 && args[0] instanceof android.view.KeyEvent
+-                                && method.getName().equals("dispatchKeyEvent")) {
+-                            android.view.KeyEvent key = (android.view.KeyEvent) args[0];
+-                            if (key.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK && MusicTab.back(activity, key)) return true;
+-                        }
                          try {
                              return method.invoke(base, args);
+                         } catch (InvocationTargetException thrown) {
 --- a/inject/java/cat/narezany/margyt/TuneParts.java
 +++ b/inject/java/cat/narezany/margyt/TuneParts.java
 @@ -41,175 +41,6 @@
@@ -5200,7 +5691,7 @@
 +    static void editor(Activity a){
 +        if(!developer())return;
 +        LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);int p=dp(a,18);form.setPadding(p,p,p,0);
-+        EditText version=field(a,form,"Версия, например 0.1.0-alpha.7",false,46);
++        EditText version=field(a,form,"Версия, например 0.1.0-alpha.8",false,46);
 +        EditText post=field(a,form,"Номер поста @WhyTokMod",false,60);
 +        EditText note=field(a,form,"Что изменилось",true,800);
 +        ScrollView sc=new ScrollView(a);sc.addView(form);
@@ -5244,6 +5735,29 @@
    Object content=NativeRead.get(holder,"getContentView");
    if(content instanceof View){selected=post;selectedView=new WeakReference<View>((View)content);Repost.reload();}
    // 2.4, from ttcuz: the video counts as seen, and is read for advertising inside it
+@@ -64,6 +65,11 @@
+   }
+  }
+  private static void show(View anchor,final Object post){
++  android.app.Activity a=activity(anchor.getContext());
++  if(a!=null && WhyVideo.menu(a,post))return;
++  more(anchor,post);
++ }
++ static void more(View anchor,final Object post){
+   View row=selectedView.get();
+   if(post==null || NativeRead.aid(post).length()==0){Screen.say(Text.VIDEO_NOT_READY);return;}
+   final View selectedRow=row!=null&&row.isShown()&&row.getRootView()==anchor.getRootView()&&NativeRead.aid(post).equals(NativeRead.aid(selected))?row:anchor;
+--- a/inject/java/cat/narezany/margyt/Watch.java
++++ b/inject/java/cat/narezany/margyt/Watch.java
+@@ -55,7 +55,7 @@
+             CommentStyle.attach(activity);
+             ChatFolders.attach(activity);
+             InboxClean.attach(activity);
+-            ChatM3.attach(activity);
++            WhyChat.attach(activity);
+             ViewEditor.attach(activity);
+             Ghost.resumed(activity);
+             TextAnim.resumed(activity);
 --- a/margyt/__main__.py
 +++ b/margyt/__main__.py
 @@ -20,7 +20,7 @@
@@ -5411,3 +5925,61 @@
      answer_path = os.path.join(root, "a-%s.json" % answer)
      try:
          with open(answer_path, encoding="utf-8") as handle:
+--- a/margyt/dexpatch.py
++++ b/margyt/dexpatch.py
+@@ -2504,6 +2504,47 @@
+     return counts
+ 
+ 
++
++def why_chat_bindings(root):
++    """TikTok 48.3.3 only. Edit name presentation at binding, never message payloads."""
++    from pathlib import Path
++    base=Path(root)/"com/ss/android/ugc/aweme/im"
++    badge="Lcat/narezany/margyt/Badge;->"
++    paths=[
++        ("chatlist/impl/ui/viewholder/chatlistvo/ChatListSingleChatVH","g8(LX/0EL8;I)V","inbox"),
++        ("chatroom/common/titlebar/BaseSingleChatTitleBarCenterAssem","Ju(Lcom/ss/android/ugc/aweme/im/contacts/api/model/IMUser;)V","title"),
++        ("sdk/chat/ui/slots/UsernameReusedSkeletonUIContent","Ut(Lcom/ss/android/ugc/aweme/im/contacts/api/model/IMContact;)Ljava/lang/String;","group")]
++    hits={}
++    for path,sig,kind in paths:
++        f=base/(path+".smali")
++        if not f.exists():continue
++        src=f.read_text()
++        start=src.find(".method public final "+sig+"\n")
++        if start<0:continue
++        end=src.index(".end method",start)
++        part=src[start:end]
++        if kind=="inbox":
++            if "->inboxName(" in part or "->Y7(LX/0EL8;)" not in part:continue
++            call="    iget-object v0, p0, Landroidx/recyclerview/widget/RecyclerView$ViewHolder;->itemView:Landroid/view/View;\n    invoke-static {v0, p1}, "+badge+"inboxName(Landroid/view/View;Ljava/lang/Object;)V\n"
++            part=part.replace("    return-void",call+"    return-void")
++        elif kind=="title":
++            key="    invoke-virtual {v0, v3}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V"
++            if key not in part or "->chatTitle(" in part:continue
++            part=part.replace(key,key+"\n    invoke-static/range {p0 .. p1}, "+badge+"chatTitle(Ljava/lang/Object;Ljava/lang/Object;)V")
++        else:
++            if "->groupName(" in part:continue
++            for reg in ("v0","v2"):
++                key="    return-object "+reg
++                part=part.replace(key,"    invoke-static {p1, "+reg+"}, "+badge+"groupName(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;\n    move-result-object "+reg+"\n"+key)
++        updated=src[:start]+part+src[end:]
++        if kind=="group":
++            updated=re.sub(r'invoke-virtual (\{\w+, \w+\}), Landroid/widget/TextView;->setText\(Ljava/lang/CharSequence;\)V',
++                           r'invoke-static \1, '+badge+"chatText(Landroid/widget/TextView;Ljava/lang/CharSequence;)V",updated)
++        if updated!=src:
++            f.write_text(updated)
++            hits["why_chat_"+kind]=1
++    return hits
++
+ class Smali:
+     """baksmali and smali, from the one jar the build downloads."""
+ 
+@@ -2950,6 +2991,7 @@
+     counts.update(force_false(root))
+     counts.update(stub_out(root))
+     counts.update(rewrite_models(root))
++    counts.update(why_chat_bindings(root))
+     counts.update(rewrite_flag_reader(root, dex))
+     counts.update(rewrite_hdr_switch(root, dex))
+     counts.update(rewrite_device_score(root, dex))

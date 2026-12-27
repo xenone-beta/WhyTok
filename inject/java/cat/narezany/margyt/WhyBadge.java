@@ -15,10 +15,10 @@ final class WhyBadge {
         int p=Updater.dp(a,20);box.setPadding(p,p,p,0);box.setBackground(Updater.bg(s.card,Updater.dp(a,16)));
         ImageView logo=new ImageView(a);logo.setImageBitmap(Badges.art(true));
         box.addView(logo,Updater.dp(a,60),Updater.dp(a,60));
-        TextView title=Updater.label(a,"Разработчик WhyTok",18,s.text,true);
+        TextView title=Updater.label(a,"Разработчиком WhyTok",18,s.text,true);
         title.setPadding(0,p/2,0,p/3);box.addView(title);
-        TextView text=Updater.label(a,"Этот значок виден в WhyTok и не означает верификацию TikTok.",14,s.muted(),false);
-        text.setPadding(0,0,0,p);box.addView(text);
+        TextView text=Updater.label(a,WhyIdentity.description(WhyMember.handle(c)),14,s.muted(),false);
+        text.setGravity(Gravity.CENTER);text.setPadding(0,0,0,p);box.addView(text);
         View line=new View(a);line.setBackgroundColor(0x20888888);box.addView(line,-1,1);
         TextView close=Updater.label(a,"Закрыть",16,s.text,true);close.setOnClickListener(v->dialog.dismiss());
         box.addView(close,-1,Updater.dp(a,50));dialog.setContentView(box);

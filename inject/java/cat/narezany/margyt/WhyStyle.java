@@ -7,7 +7,7 @@ import java.util.*;
 final class WhyStyle {
     static final String[] RINGS={"aurora","sunset","mint","gold","ice","mono"};
     static final String[] NAMES={"WhyTok","Закат","Мята","Золото","Лёд","Графит"};
-    static final int[][] PALETTES={{0xff00f5ff,0xff7842ff,0xffff307a},{0xffffa657,0xffff3154,0xff9b37ff},
+    static final int[][] PALETTES={{0xff02f1ef,0xff875fff,0xffff3798},{0xffffa657,0xffff3154,0xff9b37ff},
         {0xff04c7ae,0xffabffcb,0xff20dfeb},{0xffba7421,0xffffe398,0xffd88a24},
         {0xff648eff,0xffb3faff,0xff7689ff},{0xff34383e,0xffd0d5df,0xff555563}};
     static final String[] FAMILIES={"sans-serif-medium","serif","monospace","sans-serif-condensed","sans-serif-black","sans-serif-light"};
@@ -50,6 +50,7 @@ final class WhyStyle {
         StyleCode p=WhyPeople.other(id);return p==null||p.ring==0?"":RINGS[p.ring-1];
     }
     static int[] gradient(String id){
+        if(WhyIdentity.developer(id))return PALETTES[0];
         if(own(id))return gradient;
         StyleCode p=WhyPeople.other(id);return p==null?null:p.colors;
     }

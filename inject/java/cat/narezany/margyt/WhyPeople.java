@@ -49,8 +49,7 @@ final class WhyPeople {
         View old=null;
         for(int i=0;i<block.getChildCount();i++){View v=block.getChildAt(i);if(v.getTag(CARD)!=null){old=v;break;}}
         boolean me=uid!=null&&uid.equals(Account.liveId());
-        StyleCode profile=me?own(block.getContext(),uid):other(uid);
-        if(me&&!WhyProfile.prefs(block.getContext()).contains("why_status_"+uid))profile=null;
+        StyleCode profile=me?(WhyProfile.prefs(block.getContext()).contains("why_status_"+uid)?own(block.getContext(),uid):null):other(uid);
         if(old!=null){
             if(profile!=null && profile.equals(old.getTag(CARD)) && uid.equals(old.getTag()))return;
             block.removeView(old);

@@ -14,7 +14,7 @@ public class CheckWhy {
         }
         expect(WhyRelease.age(0,now)==null&&WhyRelease.age(now+900,now)==null);
         for(String post:new String[]{"42","/42","https://t.me/WhyTokMod/42"}){
-            WhyRelease r=new WhyRelease("v0.1.0-alpha.6","Интерфейс\nИсправления",post);
+            WhyRelease r=new WhyRelease("v0.1.0-alpha.7","Интерфейс\nИсправления",post);
             expect(r.after(Community.VERSION)&&!r.after("0.1.0"));
             expect(r.link().equals("https://t.me/WhyTokMod/42"));
             WhyRelease copy=WhyRelease.parse(r.version,r.body().replace("\n","\r\n"));

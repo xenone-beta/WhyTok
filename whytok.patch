@@ -2,12 +2,12 @@
 +++ b/VERSION
 @@ -1 +1 @@
 -2.5.2
-+0.1.0-alpha.5
++0.1.0-alpha.6
 --- a/VERSION-LITE
 +++ b/VERSION-LITE
 @@ -1 +1 @@
 -0.1
-+0.1.0-alpha.5
++0.1.0-alpha.6
 --- a/VERSION-NAME
 +++ b/VERSION-NAME
 @@ -1 +1 @@
@@ -340,6 +340,55 @@
      }
  
      static void setEnabled(boolean on) {
+--- a/inject/java/cat/narezany/margyt/CoinsPage.java
++++ b/inject/java/cat/narezany/margyt/CoinsPage.java
+@@ -193,7 +193,7 @@
+         Coins.state((answer, said) -> {
+             if (!isAttachedToWindow()) return;
+             if (Mine.PROVE.equals(said)) {
+-                ProfileTrack.prove(activity, this::load);
++                WhyProof.prove(activity, this::load);
+                 return;
+             }
+             state = answer;
+@@ -382,7 +382,7 @@
+                     name + "\n" + Local.of("Он исчезнет насовсем, вместо него придут коины."), Local.of("Обменять"),
+                     () -> Coins.convert(type, id, (answer, said) -> {
+                         if (answer != null) load();
+-                        else if (Mine.PROVE.equals(said)) ProfileTrack.prove(activity, this::load);
++                        else if (Mine.PROVE.equals(said)) WhyProof.prove(activity, this::load);
+                         else Screen.say(said);
+                     }), Text.CANCEL, null, null, null));
+             Motion.touch(row);
+@@ -599,7 +599,7 @@
+                             if (answer != null) {
+                                 Screen.say(title + " " + Local.of("теперь твой"));
+                                 load();
+-                            } else if (Mine.PROVE.equals(said)) ProfileTrack.prove(activity, this::load);
++                            } else if (Mine.PROVE.equals(said)) WhyProof.prove(activity, this::load);
+                             else Screen.say(said);
+                         }), Text.CANCEL, null, null, null));
+                 Motion.touch(row);
+--- a/inject/java/cat/narezany/margyt/CoinsScreen.java
++++ b/inject/java/cat/narezany/margyt/CoinsScreen.java
+@@ -171,7 +171,7 @@
+             shown();
+             if (!isShowing()) return;
+             if (Mine.PROVE.equals(trouble)) {
+-                ProfileTrack.prove(activity, this::load);
++                WhyProof.prove(activity, this::load);
+                 return;
+             }
+             column.removeAllViews();
+@@ -219,7 +219,7 @@
+                         "+" + one.optInt("value"), v -> Popup.ask(activity, Local.of("Обменять?"), shown + "\n" + Local.of("Он исчезнет насовсем, вместо него придут коины."),
+                                 Local.of("Обменять"), () -> Coins.convert(type, id, (answer, trouble) -> {
+                                     if (answer != null) load();
+-                                    else if (Mine.PROVE.equals(trouble)) ProfileTrack.prove(activity, this::load);
++                                    else if (Mine.PROVE.equals(trouble)) WhyProof.prove(activity, this::load);
+                                     else Screen.say(trouble);
+                                 }), Text.CANCEL, null, null, null));
+             }
 --- a/inject/java/cat/narezany/margyt/CommentStyle.java
 +++ b/inject/java/cat/narezany/margyt/CommentStyle.java
 @@ -18,7 +18,7 @@
@@ -351,6 +400,17 @@
      static void set(boolean value){Context context=Margy.context();if(context!=null)context.getSharedPreferences(Margy.PREFS,0).edit().putBoolean(KEY,value).apply();refresh();}
      static void refresh(){for(Observer observer:new ArrayList<>(WINDOWS.values()))observer.schedule();}
      private static long checkedAt;private static boolean anyShown;
+--- a/inject/java/cat/narezany/margyt/Covers.java
++++ b/inject/java/cat/narezany/margyt/Covers.java
+@@ -56,7 +56,7 @@
+         Net.away("cover", () -> {
+             Bitmap picture = null;
+             try {
+-                byte[] raw = url.startsWith(Badges.SERVER) ? Net.bytes(url) : OnlineMusic.fetch(url, null, null, null);
++                byte[] raw = Net.bytes(url);
+                 if (raw == null) throw new IllegalStateException("no picture");
+                 BitmapFactory.Options size = new BitmapFactory.Options();
+                 size.inJustDecodeBounds = true;
 --- a/inject/java/cat/narezany/margyt/DateInfo.java
 +++ b/inject/java/cat/narezany/margyt/DateInfo.java
 @@ -143,7 +143,7 @@
@@ -778,8 +838,64 @@
              } catch (Throwable error) {
                  Diary.note("supporter chat: " + error);
              }
+--- a/inject/java/cat/narezany/margyt/GiftMarket.java
++++ b/inject/java/cat/narezany/margyt/GiftMarket.java
+@@ -475,7 +475,7 @@
+                     if (changed != null) changed.bought();
+                 } else if (Mine.PROVE.equals(trouble)) {
+                     sheet.close();
+-                    ProfileTrack.prove(activity, () -> giftFromMarket(activity, one, to, changed));
++                    WhyProof.prove(activity, () -> giftFromMarket(activity, one, to, changed));
+                 } else Screen.say(trouble);
+             });
+         });
+@@ -576,7 +576,7 @@
+                     if (changed != null) changed.bought();
+                 } else if (Mine.PROVE.equals(trouble)) {
+                     sheet.close();
+-                    ProfileTrack.prove(activity, () -> sell(activity, one, changed));
++                    WhyProof.prove(activity, () -> sell(activity, one, changed));
+                 } else Screen.say(trouble);
+             });
+         });
+@@ -686,7 +686,7 @@
+                     if (changed != null) changed.bought();
+                 } else if (Mine.PROVE.equals(trouble)) {
+                     sheet.close();
+-                    ProfileTrack.prove(activity, () -> give(activity, one, toUid, changed));
++                    WhyProof.prove(activity, () -> give(activity, one, toUid, changed));
+                 } else Screen.say(trouble);
+             });
+         });
+@@ -773,7 +773,7 @@
+                 if (changed != null) changed.bought();
+             } else if (Mine.PROVE.equals(trouble)) {
+                 sheet.close();
+-                ProfileTrack.prove(activity, () -> GiftSheets.details(activity, one, true, changed));
++                WhyProof.prove(activity, () -> GiftSheets.details(activity, one, true, changed));
+             } else Screen.say(trouble);
+         };
+         switch (index) {
 --- a/inject/java/cat/narezany/margyt/GiftSheets.java
 +++ b/inject/java/cat/narezany/margyt/GiftSheets.java
+@@ -536,7 +536,7 @@
+                 }
+                 if (Mine.PROVE.equals(trouble)) {
+                     sheet.close();
+-                    ProfileTrack.prove(activity, () -> checkout(activity, kind, to, then));
++                    WhyProof.prove(activity, () -> checkout(activity, kind, to, then));
+                 } else Screen.say(trouble);
+             });
+         });
+@@ -605,7 +605,7 @@
+                         if (changed != null) changed.bought();
+                     } else if (Mine.PROVE.equals(trouble)) {
+                         sheet.close();
+-                        ProfileTrack.prove(activity, () -> details(activity, one, own, changed));
++                        WhyProof.prove(activity, () -> details(activity, one, own, changed));
+                     } else Screen.say(trouble);
+                 });
+             });
 @@ -642,7 +642,7 @@
              one.fromAvatar = Account.profileAvatar();
          }
@@ -789,6 +905,33 @@
              if (origin != null) rows.add(new Object[]{Local.of("От"), text(activity, origin, k.ink, 15, true)});
          }
          if (one.anon) {
+@@ -729,7 +729,7 @@
+                         if (changed != null) changed.bought();
+                     } else if (Mine.PROVE.equals(trouble)) {
+                         sheet.close();
+-                        ProfileTrack.prove(activity, () -> details(activity, one, own, changed));
++                        WhyProof.prove(activity, () -> details(activity, one, own, changed));
+                     } else Screen.say(trouble);
+                 });
+             });
+@@ -755,7 +755,7 @@
+                         if (changed != null) changed.bought();
+                     } else if (Mine.PROVE.equals(trouble)) {
+                         sheet.close();
+-                        ProfileTrack.prove(activity, () -> details(activity, one, own, changed));
++                        WhyProof.prove(activity, () -> details(activity, one, own, changed));
+                     } else Screen.say(trouble);
+                 });
+             });
+@@ -812,7 +812,7 @@
+                         if (changed != null) changed.bought();
+                     } else if (Mine.PROVE.equals(trouble)) {
+                         sheet.close();
+-                        ProfileTrack.prove(activity, () -> details(activity, one, own, changed));
++                        WhyProof.prove(activity, () -> details(activity, one, own, changed));
+                     } else Screen.say(trouble);
+                 });
+             });
 --- a/inject/java/cat/narezany/margyt/Gradient.java
 +++ b/inject/java/cat/narezany/margyt/Gradient.java
 @@ -50,65 +50,16 @@
@@ -1265,7 +1408,28 @@
              if (c == null) return false;
 --- a/inject/java/cat/narezany/margyt/NavBar.java
 +++ b/inject/java/cat/narezany/margyt/NavBar.java
-@@ -127,14 +127,7 @@
+@@ -67,10 +67,7 @@
+         if (prefs != null) prefs.edit().putBoolean(KEY_KEEP, kept).apply();
+     }
+ 
+-    private static final int HOME = 0, FRIENDS = 1, CREATE = 2, INBOX = 3, PROFILE = 4, OTHER = 5, MUSIC = 6;
+-    private static final String[] MUSIC_WORDS = {"музыка", "music", "музика"};
+-    private static final String MUSIC_OFF = "M486-333q41 0 70-28.42T585-431v-252h86q12.75 0 21.38-8.68 8.62-8.67 8.62-21.5 0-12.82-8.62-21.32-8.63-8.5-21.38-8.5h-96q-12.75 0-21.37 8.62Q545-725.75 545-713v207q-11-9-26.32-14T486-525q-39.06 0-66.03 27.37-26.97 27.36-26.97 67Q393-391 419.97-362q26.97 29 66.03 29ZM260-200q-24 0-42-18t-18-42v-560q0-24 18-42t42-18h560q24 0 42 18t18 42v560q0 24-18 42t-42 18H260Zm0-60h560v-560H260v560ZM140-80q-24 0-42-18t-18-42v-590q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v590h590q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32Q742.75-80 730-80H140Zm120-740v560-560Z";
+-    private static final String MUSIC_ON = "M486-333q41 0 70-28.42T585-431v-252h86q12.75 0 21.38-8.68 8.62-8.67 8.62-21.5 0-12.82-8.62-21.32-8.63-8.5-21.38-8.5h-96q-12.75 0-21.37 8.62Q545-725.75 545-713v207q-11-9-26.32-14T486-525q-39.06 0-66.03 27.37-26.97 27.36-26.97 67Q393-391 419.97-362q26.97 29 66.03 29ZM260-200q-24 0-42-18t-18-42v-560q0-24 18-42t42-18h560q24 0 42 18t18 42v560q0 24-18 42t-42 18H260ZM140-80q-24 0-42-18t-18-42v-590q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v590h590q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32Q742.75-80 730-80H140Z";
++    private static final int HOME = 0, FRIENDS = 1, CREATE = 2, INBOX = 3, PROFILE = 4, OTHER = 5;
+     private static final String[] FRIEND_WORDS = {"друзья", "friends", "друзі"};
+ 
+     // Google's Material Symbols, the rounded set, as they are published: a square of 960 with its top at -960.
+@@ -111,7 +108,7 @@
+             + "80-720q-33 0-56.5 23.5T400-640q0 33 23.5 56.5T480-560Zm0-80Zm0 400Z";
+     /** The icon of each kind of tab, open and not. */
+     private static final String[][] OUTLINES = {
+-            {HOME_OFF, HOME_ON}, {FRIENDS_OFF, FRIENDS_ON}, null, {INBOX_OFF, INBOX_ON}, {PROFILE_OFF, PROFILE_ON}, null, {MUSIC_OFF, MUSIC_ON}};
++            {HOME_OFF, HOME_ON}, {FRIENDS_OFF, FRIENDS_ON}, null, {INBOX_OFF, INBOX_ON}, {PROFILE_OFF, PROFILE_ON}, null};
+     private static final Path[][] DRAWN = new Path[OUTLINES.length][2];
+ 
+     /** How long a tab takes to open, in milliseconds. */
+@@ -127,14 +124,7 @@
      private static volatile Boolean enabled;
  
      static boolean isEnabled() {
@@ -1281,6 +1445,55 @@
      }
  
      /** After a backup is restored: read the setting again. */
+@@ -330,10 +320,8 @@
+         if (index == 0) return HOME;
+         if (index == count - 1) return PROFILE;
+         if (index == count - 2 && count >= 4) return INBOX;
+-        if (MusicTab.isTab(tab)) return MUSIC;
+         if (name != null) {
+             String said = name.trim().toLowerCase(Locale.ROOT);
+-            for (String word : MUSIC_WORDS) if (word.equals(said)) return MUSIC;
+             for (String word : FRIEND_WORDS) if (word.equals(said)) return FRIENDS;
+         }
+         return OTHER;
+@@ -484,7 +472,7 @@
+             }
+             boolean animated = animates;
+             for (Tab tab : tabs) {
+-                float target = MusicTab.chosen(tab.view) ? 1f : 0f;
++                float target = tab.view.isSelected() ? 1f : 0f;
+                 if (target != tab.to) {
+                     tab.from = tab.open;
+                     tab.to = target;
+@@ -675,8 +663,8 @@
+                         if (!dragging) return false;
+                         dragging = false;
+                         Tab over = tabAt(dragX);
+-                        if (!dragMoved || over == null || over == dragFrom) MusicTab.click(dragFrom.view);
+-                        else if (over.kind != CREATE) MusicTab.click(over.view);
++                        if (!dragMoved || over == null || over == dragFrom) dragFrom.view.performClick();
++                        else if (over.kind != CREATE) over.view.performClick();
+                         bar.invalidate();
+                         return true;
+                     case android.view.MotionEvent.ACTION_CANCEL:
+@@ -695,7 +683,7 @@
+             // a drag whose finger went away without telling us (no up, no cancel) does not stay held
+             if (dragging && SystemClock.uptimeMillis() - dragTouched > 4000L) dragging = false;
+             Tab chosen = null;
+-            for (Tab one : tabs) if (MusicTab.chosen(one.view) && one.kind != CREATE) chosen = one;
++            for (Tab one : tabs) if (one.view.isSelected() && one.kind != CREATE) chosen = one;
+             float goal = dragging ? dragX : chosen != null ? (chosen.left + chosen.right) / 2f : dropX;
+             long now = SystemClock.uptimeMillis();
+             float dt = dropAt == 0 ? 16f : Math.min(64f, now - dropAt);
+@@ -747,7 +735,7 @@
+                 tab.view = (ViewGroup) child;
+                 // by its place in the whole bar: a tab TikTok or the mod hides (NoFeed) must not shift the others' icons
+                 tab.kind = kind(tab.view, i, bar.getChildCount());
+-                tab.open = tab.from = tab.to = MusicTab.chosen(child) ? 1f : 0f;
++                tab.open = tab.from = tab.to = child.isSelected() ? 1f : 0f;
+                 hold(tab, bar);
+                 next[at++] = tab;
+             }
 --- a/inject/java/cat/narezany/margyt/Net.java
 +++ b/inject/java/cat/narezany/margyt/Net.java
 @@ -83,7 +83,7 @@
@@ -1435,6 +1648,16 @@
      }
  
      private static void send(final Mine.Said then) {
+--- a/inject/java/cat/narezany/margyt/PlayerTools.java
++++ b/inject/java/cat/narezany/margyt/PlayerTools.java
+@@ -12,7 +12,6 @@
+  static int step(){try{return Math.max(1,Math.min(60,AccountAppearance.prefs(Margy.context()).getInt(STEP,10)));}catch(Throwable ignored){return 10;}}
+  static float reverse(){try{float v=AccountAppearance.prefs(Margy.context()).getFloat(REVERSE,1f);return validSpeed(v)?v:1f;}catch(Throwable ignored){return 1f;}}
+  public static void resumed(Object controller,String eventAid){
+-  try{TunePlayer.videoStarted();}catch(Throwable ignored){}
+   try{
+    Object playing=NativeRead.get(controller,"LLJJLIIIJLLLLLLLZ");String next=NativeRead.aid(playing);if(next.length()==0 || eventAid==null || !next.equals(eventAid))return;
+    post=new WeakReference<Object>(playing);
 --- a/inject/java/cat/narezany/margyt/PluginCatalog.java
 +++ b/inject/java/cat/narezany/margyt/PluginCatalog.java
 @@ -5,7 +5,7 @@
@@ -1457,6 +1680,17 @@
              }
          } catch (Throwable ignored) {
          }
+--- a/inject/java/cat/narezany/margyt/ProfileJoined.java
++++ b/inject/java/cat/narezany/margyt/ProfileJoined.java
+@@ -50,7 +50,7 @@
+             if (!text.contentEquals(line.getText())) line.setText(text);
+             if (line.getCurrentTextColor() != colour) line.setTextColor(colour);
+             int at = block.indexOfChild(had), last = block.getChildCount() - 1;
+-            if (at != last && !(at == last - 1 && ProfileTrack.pill(block.getChildAt(last)))) {
++            if (at != last) {
+                 block.removeView(had);
+                 block.addView(had);
+             }
 --- a/inject/java/cat/narezany/margyt/ProfileLayout.java
 +++ b/inject/java/cat/narezany/margyt/ProfileLayout.java
 @@ -4,7 +4,10 @@
@@ -1491,26 +1725,6 @@
          StringBuilder body = new StringBuilder();
          for (String line : lines) {
              if (body.length() > 0) body.append('\n');
---- a/inject/java/cat/narezany/margyt/ProfileTrack.java
-+++ b/inject/java/cat/narezany/margyt/ProfileTrack.java
-@@ -292,7 +292,7 @@
- 
-     static void prove(final Activity activity, final Runnable then) {
-         if (!CommentProof.available()) {
--            Screen.say(Local.of("Подтверди аккаунт в настройках MargyT, раздел «Профиль»"));
-+            Screen.say(Local.of("Подтверди аккаунт в настройках WhyTok, раздел «Профиль»"));
-             return;
-         }
-         final android.app.Dialog wait = Popup.shown(activity, Local.of("Подтверждаю аккаунт, это займёт до минуты"));
-@@ -305,7 +305,7 @@
-                 Mine.ask(null);
-                 then.run();
-             } else {
--                Screen.say(Local.of("Не получилось подтвердить аккаунт автоматически. Подтверди его в настройках MargyT, раздел «Профиль»"));
-+                Screen.say(Local.of("Не получилось подтвердить аккаунт автоматически. Подтверди его в настройках WhyTok, раздел «Профиль»"));
-             }
-         });
-     }
 --- a/inject/java/cat/narezany/margyt/ProfileVerdict.java
 +++ b/inject/java/cat/narezany/margyt/ProfileVerdict.java
 @@ -33,6 +33,18 @@
@@ -1532,7 +1746,7 @@
      static void bind(Object component, View view) {
          // The rows hang in the container's own column, which is not always the view the
          // component was handed: that one can be a frame round it. The column is found by
-@@ -85,10 +97,17 @@
+@@ -85,12 +97,18 @@
              Object component = held == null ? null : held.get();
              if (component == null) return;
              LinearLayout block = (LinearLayout) view;
@@ -1549,9 +1763,11 @@
              Frames.profile(block, uid, ink());
 +
              ProfileJoined.show(block, uid, ink());
-             ProfileTrack.show(block, uid, ink());
+-            ProfileTrack.show(block, uid, ink());
              PresentsTab.attach(block, uid, ink());
-@@ -156,6 +175,10 @@
+             View plate = find(block);
+             if (plate != null) recolour(plate);
+@@ -156,6 +174,10 @@
  
      /** The account the profile shows: component → its view model → the user on it → the user's id. */
      private static String uid(Object component) {
@@ -1562,7 +1778,7 @@
          Method[] road;
          synchronized (roads) { road = roads.get(component.getClass()); }
          try {
-@@ -168,8 +191,7 @@
+@@ -168,8 +190,7 @@
              if (road[0] == null || road[1] == null) return null;
              Object vm = road[0].invoke(component);
              Object user = vm == null ? null : road[1].invoke(vm);
@@ -1731,7 +1947,7 @@
      }
  
      @Override protected void onPause(){
-@@ -740,6 +689,95 @@
+@@ -740,6 +689,136 @@
      }
  
      // --------------------------------------------------------- the screen
@@ -1744,6 +1960,44 @@
 +    void whyRefresh(){
 +        gradientSlot=0;gradientColours=null;built=null;skin=Skin.forSettings(this);dressTheWindow();rebuild();
 +    }
++    private static final int TABS_PAGE=93;
++    private void tabPage(){
++        column.addView(title("Интерфейс"));
++        column.addView(section("Скрыть вкладки"));
++        android.content.SharedPreferences prefs=WhyTabs.prefs(this);
++        LinearLayout items=card();
++        for(String[] row:WhyTabRules.rows){
++            String key=WhyTabs.PREFIX+row[0];
++            if(items.getChildCount()>0)items.addView(line());
++            items.addView(liveToggleRow("visibility_off",row[1],prefs.getBoolean(key,false),
++                on->prefs.edit().putBoolean(key,on).apply()));
++        }
++        column.addView(wrap(items));
++        column.addView(section("Другие вкладки"));
++        String extra=prefs.getString(WhyTabs.EXTRA,"");
++        LinearLayout other=card();
++        other.addView(actionRow("edit","Скрыть по названию",extra.isEmpty()?"Например, название города":extra,()->{
++            android.widget.EditText input=new android.widget.EditText(this);
++            input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(256)});
++            input.setText(extra);input.setHint("Москва, Спорт");
++            new android.app.AlertDialog.Builder(this).setTitle("Названия вкладок")
++                .setMessage("Введи полные названия через запятую. Регистр не важен. Главная, Профиль и Рекомендации останутся видны.")
++                .setView(input).setNegativeButton("Отмена",null)
++                .setPositiveButton("Сохранить",(d,w)->{
++                    prefs.edit().putString(WhyTabs.EXTRA,input.getText().toString().trim()).apply();
++                    rebuild();
++                }).show();
++        }));
++        other.addView(line());
++        other.addView(actionRow("visibility","Показать все вкладки","Сбросить скрытые названия и переключатели",()->{
++            android.content.SharedPreferences.Editor e=prefs.edit().remove(WhyTabs.EXTRA);
++            for(String[] row:WhyTabRules.rows)e.remove(WhyTabs.PREFIX+row[0]);
++            e.apply();rebuild();
++        }));
++        column.addView(wrap(other));
++        showRestartBar();
++    }
++
 +    private void whyHome() {
 +        column.addView(section("Аккаунт"));
 +        LinearLayout account = card();
@@ -1755,6 +2009,9 @@
 +
 +        column.addView(section("Контент и оформление"));
 +        LinearLayout content = card();
++        content.addView(actionRow("tune","Интерфейс","Скрыть вкладки ленты и нижнего меню",()->{
++            settingsGroup=TABS_PAGE;settingsPage=null;searchQuery="";rebuildAt(0);
++        }));
 +        menuGroup(content, "play_circle", 3);
 +        menuGroup(content, "palette", 1);
 +        menuGroup(content, "tune", 4);
@@ -1785,17 +2042,17 @@
 +        column.addView(section("Авторы"));
 +        column.addView(whyCredit());
 +        LinearLayout credits = card();
-+        credits.addView(actionRow("person", "@narezany", "Автор MargyT", this::ownerLinks));
++        credits.addView(actionRow("person", "@narezany", "Автор исходного проекта", this::ownerLinks));
 +        credits.addView(line());
 +        credits.addView(actionRow("link", "Исходный проект MargyT", null, () -> open(GIT)));
 +        credits.addView(line());
-+        credits.addView(actionRow("favorite_border", "Поддержка автора MargyT", null, this::showDonations));
++        credits.addView(actionRow("favorite_border", "Поддержка автора оригинала", null, this::showDonations));
 +        column.addView(wrap(credits));
 +    }
 +
 +    private View whyCredit(){
 +        return wrap(actionRow("info","WhyTok · xenone-beta",
-+            "Модификация MargyT. Независимая сборка, выпущена не автором MargyT.",
++            "Независимая модификация. Автор оригинала не выпускал эту сборку.",
 +            ()->open("https://github.com/xenone-beta/WhyTok")));
 +    }
 +    private View whyPanel(){
@@ -1827,7 +2084,7 @@
  
      private void rebuild() {
          final int previousScroll = page == null ? 0 : page.getScrollY();
-@@ -769,27 +807,13 @@
+@@ -769,27 +848,14 @@
          heroView = null;
          if (dock != null) { root.removeView(dock); dock = null; dockShown = false; }
          if (floatingSearch != null) { root.removeView(floatingSearch); floatingSearch = null; }
@@ -1854,13 +2111,14 @@
 +        homeHero = false;
 +        if (settingsGroup == 6 || settingsGroup == 8) { settingsGroup = 0; settingsPage = null; }
 +        column.addView(backArrow());
++        if(settingsGroup==TABS_PAGE){tabPage();return;}
          if (settingsGroup == DONATE_PAGE) {
 -            column.addView(title(Text.DONATE_BANNER));
-+            column.addView(title("Автор MargyT"));
++            column.addView(title("Автор исходного проекта"));
              donatePage();
              showRestartBar();
              return;
-@@ -831,35 +855,26 @@
+@@ -831,35 +897,26 @@
          }
          Shelf open = shelf(settingsPage);
          if (open != null && open.group != settingsGroup) { settingsPage = null; open = null; }
@@ -1907,7 +2165,7 @@
          if (built != null) {
              for (View page : built) {
                  if (page.getParent() instanceof ViewGroup) ((ViewGroup) page.getParent()).removeView(page);
-@@ -877,45 +892,16 @@
+@@ -877,45 +934,16 @@
              java.util.List<Found> index = harvest(contentStart);
              while (column.getChildCount() > contentStart) column.removeViewAt(contentStart);
              searchResults(index);
@@ -1956,7 +2214,7 @@
      }
  
      /**
-@@ -935,41 +921,18 @@
+@@ -935,41 +963,18 @@
          // 2.3.0: the accent is part of the theme now -- a ready theme brings its own, "own colours" has an accent row,
          // and the wallpaper switch takes the accent from the wallpaper with the rest; a separate page left them apart
  
@@ -2008,7 +2266,7 @@
          final SettingsPictures.Black black = new SettingsPictures.Black(this, skin, Themes.amoledChosen() && Themes.isDark());
          theme.addView(black);
          theme.addView(liveToggleRow("contrast", Text.AMOLED, Themes.amoledChosen() && Themes.isDark(), on -> {
-@@ -1027,29 +990,6 @@
+@@ -1027,29 +1032,6 @@
  
          column.addView(section(NICK_FONT));
          column.addView(fontsCard());
@@ -2038,7 +2296,16 @@
  
          column.addView(section(Text.ACCOUNT));
          LinearLayout account = card();
-@@ -1312,35 +1252,6 @@
+@@ -1121,8 +1103,6 @@
+         feed.addView(liveToggleRow("favorite_border", Local.of("Кнопка «Не интересно»"), Dislike.on(), Dislike::set));
+         feed.addView(line());
+         feed.addView(liveToggleRow("history", Local.of("Продолжать с места остановки"), VideoResume.on(), VideoResume::set));
+-        feed.addView(line());
+-        feed.addView(toggleRow("library_music", Local.of("Вкладка «Музыка»"), MusicTab.on(), MusicTab::set));
+ 
+         column.addView(wrap(feed));
+ 
+@@ -1312,35 +1292,6 @@
                  this::pickResetGroup));
          column.addView(wrap(backup));
  
@@ -2074,7 +2341,7 @@
          column.addView(section(Text.STREAKS));
          LinearLayout streaks = card();
          final SettingsArt.Chat chat = new SettingsArt.Chat(this, skin);
-@@ -1411,8 +1322,8 @@
+@@ -1411,8 +1362,8 @@
          }
          column.addView(wrap(protection));
  
@@ -2085,7 +2352,7 @@
  
          column.addView(section(Text.UPDATE));
          LinearLayout updates = card();
-@@ -1420,20 +1331,10 @@
+@@ -1420,20 +1371,10 @@
                  Updater.newer() ? Text.UPDATE_THERE_IS + " " + Updater.latest() : null,
                  () -> Updater.check(this, true)));
          updates.addView(line());
@@ -2108,7 +2375,7 @@
          column.addView(wrap(updates));
  
          column.addView(section(Text.DIAGNOSTICS));
-@@ -1446,7 +1347,7 @@
+@@ -1446,7 +1387,7 @@
          diagnostics.addView(quiet(Local.of("Нужно, только если присылаешь отчёт о лагах. Пока включено, немного тратит батарею.")));
          diagnostics.addView(line());
          diagnostics.addView(actionRow("article", Text.COPY_DIAGNOSTICS, null,
@@ -2117,7 +2384,7 @@
                          ? Diagnostics.fullReport() : Diagnostics.report())));
          column.addView(wrap(diagnostics));
  
-@@ -1459,75 +1360,6 @@
+@@ -1459,75 +1400,6 @@
          }
          if (DevMode.isOn()) addDeveloperRows(diary);
          column.addView(wrap(diary));
@@ -2193,7 +2460,7 @@
  
          // from LotusTok (@saintcursed), with the ghost and long comments from the TT Extras plugin
          // the interface editor is held back until it is reliable: built, not shown
-@@ -1954,26 +1786,6 @@
+@@ -1954,26 +1826,6 @@
       * been asked. Somebody who opens the settings twenty times should be left
       * alone after the first answer.
       */
@@ -2220,7 +2487,7 @@
      private void tookFree(boolean ok, String trouble) {
          if (needsProof(ok, trouble)) return;
          Screen.say(ok ? Text.FREE_BADGE_GOT : Text.MINE_TOO_OFTEN);
-@@ -1989,37 +1801,10 @@
+@@ -1989,37 +1841,10 @@
          LinearLayout box = new LinearLayout(this);
          box.setOrientation(LinearLayout.VERTICAL);
          box.setPadding(dp(16), 0, dp(16), 0);
@@ -2259,7 +2526,7 @@
          int tile = skin.card;
          int tonal = Design.m3TonalContainer(skin), onTonal = Design.m3OnTonalContainer(skin);
          LinearLayout hero = new LinearLayout(this);
-@@ -2047,7 +1832,7 @@
+@@ -2047,7 +1872,7 @@
          nickAt.topMargin = dp(10);
          hero.addView(nick, nickAt);
          box.addView(hero);
@@ -2268,7 +2535,7 @@
          java.util.List<String[]> choices = new java.util.ArrayList<>();
          choices.add(new String[]{"", Local.of("Обычный")});
          for (NickFonts.Font font : NickFonts.all()) choices.add(new String[]{font.id, font.title});
-@@ -2116,15 +1901,7 @@
+@@ -2116,15 +1941,7 @@
                  markAt.rightMargin = dp(10);
                  cell.addView(mark, markAt);
              }
@@ -2284,7 +2551,7 @@
                  if (id.equals(NickFonts.mineWorn())) return;
                  NickFonts.wear(id, (ok, trouble) -> {
                      if (needsProof(ok, trouble)) return;
-@@ -2151,11 +1928,8 @@
+@@ -2151,11 +1968,8 @@
          tall.topMargin = dp(12);
          tall.bottomMargin = dp(8);
          card.addView(large, tall);
@@ -2298,7 +2565,7 @@
          final java.util.List<M3Switch> toggles = new java.util.ArrayList<>();
          for (final String id : held) {
              Frames.Frame frame = Frames.byId(id);
-@@ -2192,7 +1966,7 @@
+@@ -2192,7 +2006,7 @@
              row.setOnClickListener(v -> toggle.performClick());
              card.addView(row);
          }
@@ -2307,7 +2574,7 @@
          return card;
      }
  
-@@ -2442,11 +2216,6 @@
+@@ -2442,11 +2256,6 @@
  
      private LinearLayout gradientCard() {
          LinearLayout card = card();
@@ -2319,7 +2586,7 @@
          if (gradientColours == null) gradientColours = Gradient.starting();
          if (gradientSlot >= gradientColours.size()) gradientSlot = 0;
  
-@@ -2486,7 +2255,7 @@
+@@ -2486,7 +2295,7 @@
                      Popup.show(this, Text.GRADIENT,
                              ok ? Text.GRADIENT_SAVED : trouble, Text.TEST_CLOSE);
                  })));
@@ -2328,7 +2595,7 @@
          return card;
      }
  
-@@ -2571,11 +2340,7 @@
+@@ -2571,11 +2380,7 @@
       * copy this, write there.
       */
      private void donatePage() {
@@ -2337,11 +2604,11 @@
 -        column.addView(wrap(what));
 -
 -        column.addView(section(Text.DONATE_STEP_PAY));
-+        column.addView(section("@narezany · MargyT"));
++        column.addView(section("@narezany"));
          LinearLayout pay = card();
          pay.addView(linkRow("star", Text.YOOMONEY, Text.YOOMONEY_NOTE, YOOMONEY));
          pay.addView(line());
-@@ -2586,18 +2351,7 @@
+@@ -2586,18 +2391,7 @@
          pay.addView(linkRow("star", Text.STARS, Text.STARS_NOTE, STARS));
          column.addView(wrap(pay));
  
@@ -2361,7 +2628,7 @@
      }
  
      private void rebuildAfterSwitchAnimation() {
-@@ -2800,9 +2554,6 @@
+@@ -2800,9 +2594,6 @@
              prove.addView(proveRow());
              column.addView(wrap(prove));
          }
@@ -2371,7 +2638,7 @@
          column.addView(wrap(getCard("margyid",
                  Local.of("Привязать аккаунт TikTok к Margy ID. Единый аккаунт для сервисов Margy, значок выдаётся сразу после привязки."),
                  Local.of("Привязать к Margy ID"), this::openMargyId)));
-@@ -2840,7 +2591,7 @@
+@@ -2840,7 +2631,7 @@
              return;
          }
          final Panel panel = Panel.with(this, skin, Local.of("Код из Margy Chat"));
@@ -2380,7 +2647,7 @@
          final android.widget.EditText code = panel.field("ABC123");
          code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
          code.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(6), new android.text.InputFilter.AllCaps()});
-@@ -3316,7 +3067,7 @@
+@@ -3316,7 +3107,7 @@
              Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
              intent.addCategory(Intent.CATEGORY_OPENABLE);
              intent.setType("application/json");
@@ -2389,7 +2656,7 @@
              startActivityForResult(intent, CREATE_BACKUP);
          } catch (Throwable error) {
              Toast.makeText(this, String.valueOf(error), Toast.LENGTH_LONG).show();
-@@ -4398,54 +4149,17 @@
+@@ -4398,54 +4189,17 @@
       * by a lobe, when it is on; anything else is a tonal shape that stays put.
       */
      private View icon(String name, boolean toggle, int sizeDp) {
@@ -2455,7 +2722,7 @@
      }
  
      private Bitmap pictureFor(String name) {
-@@ -4663,7 +4377,7 @@
+@@ -4663,7 +4417,7 @@
              shown.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);shown.setPadding(dp(8), 0, dp(6), 0);
              row.addView(shown);
          }
@@ -2464,7 +2731,7 @@
              ImageView chevron = new ImageView(this);
              chevron.setImageDrawable(SettingsGlyph.make("chevron_right", skin.muted()));
              row.addView(chevron, new LinearLayout.LayoutParams(dp(24), dp(24)));
-@@ -4686,7 +4400,7 @@
+@@ -4686,7 +4440,7 @@
          // than moving the name into print nobody reads
          // a named update reads "MargyT Fun Update (2.2.1)": a name is easier to remember than numbers
          String mod = Version.NAME.length() > 0 ? Version.NAME + " (" + Version.MOD + ")" : Version.MOD;
@@ -2473,7 +2740,7 @@
                  + (Version.LITE ? " beta  ·  TikTok Lite " : "  ·  TikTok ") + Version.TIKTOK
                  + "\n" + Text.MADE_BY);
          view.setTextColor(skin.muted());
-@@ -4937,6 +4651,7 @@
+@@ -4937,6 +4691,7 @@
          Uri source = data.getData();
          if (source == null) return;
  
@@ -2481,7 +2748,7 @@
          if (request == CREATE_BACKUP) {
              Screen.progress(Text.BACKUP_WRITING, 0);
              Net.away("backup", () -> {
-@@ -5205,7 +4920,7 @@
+@@ -5205,7 +4960,7 @@
          into.addView(actionRow("tune", Text.DEV_FLAGS, Text.DEV_FLAGS_NOTE, this::showFlags));
          into.addView(line());
          into.addView(actionRow("article", Text.DEV_FULL_REPORT, Text.DEV_FULL_NOTE,
@@ -2490,7 +2757,7 @@
          into.addView(line());
          into.addView(toggleRow("tune", Text.DEV_SWITCH, true, on -> {
              if (!on) {
-@@ -5692,12 +5407,12 @@
+@@ -5692,12 +5447,12 @@
  
      private void copyDiary() {
          try {
@@ -2505,7 +2772,7 @@
              Toast.makeText(this, Text.COPIED, Toast.LENGTH_SHORT).show();
          } catch (Throwable error) {
              Toast.makeText(this, String.valueOf(error), Toast.LENGTH_LONG).show();
-@@ -5710,42 +5425,15 @@
+@@ -5710,42 +5465,15 @@
          LinearLayout bar = new LinearLayout(this);
          bar.setOrientation(LinearLayout.HORIZONTAL);
          bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -2557,7 +2824,7 @@
          return bar;
      }
  
-@@ -5790,52 +5478,20 @@
+@@ -5790,52 +5518,20 @@
      private boolean searchOpen;
  
      private View title(String text) {
@@ -2624,7 +2891,7 @@
      }
  
      /**
-@@ -5844,7 +5500,7 @@
+@@ -5844,7 +5540,7 @@
       * and the results are real shortcuts into matching setting groups.
       */
      private View searchBox() {
@@ -2633,7 +2900,7 @@
              final boolean open = searchOpen || searchQuery.length() > 0;
              ImageView button = new ImageView(this);
              button.setImageDrawable(open ? SettingsGlyph.make("close", skin.text) : new Expressive.Magnifier(skin.text));
-@@ -6133,7 +5789,7 @@
+@@ -6133,7 +5829,7 @@
              found += searchHit(results, Text.THEME, Text.SEARCH_THEME, () -> { themeColoursOpen = true; });
              found += searchHit(results, Text.FEED, Text.SEARCH_FEED, () -> { });
              found += searchHit(results, Text.FONT, Text.SEARCH_FONT, () -> { fontOpen = true; });
@@ -2642,7 +2909,7 @@
          }
          if (found == 0) results.addView(caption(Text.SEARCH_NONE));
          column.addView(wrap(results));
-@@ -6207,22 +5863,10 @@
+@@ -6207,22 +5903,10 @@
          renderDisclosureKey=null;
          TextView view = new TextView(this);
          view.setText(text);
@@ -2669,7 +2936,7 @@
          sectionTargets.put(text, view);
          return view;
      }
-@@ -6234,47 +5878,13 @@
+@@ -6234,47 +5918,13 @@
              case 3: return Local.of("Лента и видео");
              case 4: return Local.of("Инструменты");
              case 5: return Local.of("О проекте");
@@ -2723,7 +2990,7 @@
  
      private void rise() {
          if (!Motion.enabled(this)) return;
-@@ -6301,9 +5911,7 @@
+@@ -6301,9 +5951,7 @@
                  || id.equals("video") || id.equals("region") || id.equals("motion") || id.equals("style"));
      }
  
@@ -2734,7 +3001,7 @@
  
      private View updateCard() {
          final boolean md3 = !Design.frosted();
-@@ -6317,7 +5925,7 @@
+@@ -6317,7 +5965,7 @@
          LinearLayout lines = new LinearLayout(this);
          lines.setOrientation(LinearLayout.VERTICAL);
          TextView number = new TextView(this);
@@ -2743,7 +3010,7 @@
          number.setTextColor(skin.text);
          number.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
          number.setTypeface(Typeface.create("sans-serif", md3 ? Typeface.BOLD : Typeface.NORMAL));
-@@ -6386,7 +5994,7 @@
+@@ -6386,7 +6034,7 @@
          thanks.addView(thanksName, grow());
          thanks.setContentDescription(Text.THANKS);
          Motion.touch(thanks);
@@ -2752,7 +3019,7 @@
          box.addView(thanks, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
          LinearLayout.LayoutParams cardAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
          cardAt.topMargin = dp(md3 ? 3 : 8);
-@@ -6449,6 +6057,7 @@
+@@ -6449,6 +6097,7 @@
  
      private void openGroup(final int chosen) {
          if (navigating) return;
@@ -2760,7 +3027,7 @@
          navigating = true;
          Motion.navigate(column, 1f, () -> { settingsGroup = chosen; settingsPage = null; navigate(); navigating = false; });
      }
-@@ -6506,7 +6115,7 @@
+@@ -6506,7 +6155,7 @@
  
      private String ownName() {
          String name = Account.profileName();
@@ -2769,7 +3036,7 @@
          String uid = Account.id();
          if (uid == null) return name;
          try {
-@@ -6791,7 +6400,7 @@
+@@ -6791,7 +6440,7 @@
          brand.setGravity(Gravity.CENTER_HORIZONTAL);
          brand.setPadding(dp(20), dp(16), dp(20), dp(18));
          TextView word = new TextView(this);
@@ -2778,7 +3045,7 @@
          word.setTextColor(0xFFFFFFFF);
          word.setTextSize(TypedValue.COMPLEX_UNIT_SP, 37);
          word.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
-@@ -6948,7 +6557,7 @@
+@@ -6948,7 +6597,7 @@
              pill.addView(logo, logoAt);
          }
          TextView word = new TextView(this);
@@ -2787,7 +3054,7 @@
          word.setTextColor(ink);
          word.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
          word.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-@@ -7661,19 +7270,6 @@
+@@ -7661,19 +7310,6 @@
          box.addView(lowRow, lowAt);
  
          int plBg = md3Harmonic(-14, 28, 27);
@@ -2807,7 +3074,7 @@
          return box;
      }
  
-@@ -7785,7 +7381,7 @@
+@@ -7785,7 +7421,7 @@
      }
  
      private void aboutPanel() {
@@ -2816,7 +3083,7 @@
                  .text((Version.NAME.length() > 0 ? Version.NAME + "\n" : "") + "TikTok " + Version.TIKTOK + "\n\n" + Text.MADE_BY)
                  .primary(Local.of("Проверить обновления"), () -> Updater.check(this, true))
                  .quiet(Text.BACKUP_EXPORT, this::createBackup)
-@@ -7800,7 +7396,7 @@
+@@ -7800,7 +7436,7 @@
          bar.setBackgroundColor((skin.page & 0xFFFFFF) | 0xF0000000);
          bar.setPadding(0, statusBar(), 0, 0);
          TextView name = new TextView(this);
@@ -2825,7 +3092,7 @@
          name.setTextColor(skin.text);
          name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
          name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-@@ -7833,141 +7429,6 @@
+@@ -7833,141 +7469,6 @@
          if (tap != null) box.setOnClickListener(tap);
          Motion.touch(box);
          return box;
@@ -2967,7 +3234,7 @@
      }
  
      private android.graphics.drawable.Drawable mica() {
-@@ -8285,8 +7746,8 @@
+@@ -8285,8 +7786,8 @@
  
          LinearLayout seg = new LinearLayout(this);
          seg.setOrientation(LinearLayout.HORIZONTAL);
@@ -2978,7 +3245,7 @@
          for (int i = 0; i < keys.length; i++) {
              final String key = keys[i];
              boolean on = key.equals(Design.key());
-@@ -8434,49 +7895,18 @@
+@@ -8434,49 +7935,18 @@
      }
  
      private View shelfGrid(java.util.List<Shelf> pages) {
@@ -3040,7 +3307,7 @@
      }
  
      private View shelfPill(final Shelf one, float[] corners) {
-@@ -8496,7 +7926,7 @@
+@@ -8496,7 +7966,7 @@
          tile.setContentDescription(one.title);
          Motion.touch(tile);
          tile.setOnClickListener(v -> {
@@ -3049,7 +3316,7 @@
              if (navigating) return;
              navigating = true;
              Motion.navigate(column, 1f, () -> { settingsPage = one.id; page.scrollTo(0, 0); navigate(); navigating = false; });
-@@ -8519,46 +7949,6 @@
+@@ -8519,46 +7989,6 @@
          return tile;
      }
  
@@ -3096,7 +3363,7 @@
      private int groupOf(String section) {
          Shelf one = shelfOfSection(section);
          return one == null ? 4 : one.group;
-@@ -8586,7 +7976,7 @@
+@@ -8586,7 +8016,7 @@
              entry.setMinimumHeight(dp(72)); Motion.touch(entry);
              entry.setOnClickListener(v -> {
                  // the thanks are a whole screen of space, not a page of rows
@@ -3105,7 +3372,7 @@
                  if (navigating) return; navigating = true;
                  Motion.navigate(column, 1f, () -> { settingsPage = one.id; navigate(); navigating = false; });
              });
-@@ -8721,9 +8111,9 @@
+@@ -8721,9 +8151,9 @@
      private static final String PARTY_GAME = Party.title();
      private static final String PARTY_NOTE = Party.note();
      private static final String NICK_FONT = Local.of("Шрифт ника"),
@@ -3117,7 +3384,7 @@
              MOTION = Local.of("Защита от укачивания"),
              MOTION_NOTE = Local.of("Точки на экране, чтобы не тошнило в дороге");
      private static final boolean EDITOR_READY = false;
-@@ -8761,6 +8151,7 @@
+@@ -8761,6 +8191,7 @@
              SPONSOR_NOTE = Local.of("Пропуск рекламы, которую читают авторы");
  
      private boolean navigating;
@@ -3125,7 +3392,7 @@
      private boolean homeHero;
      /** The pages as last built, reused while only moving between them. */
      private java.util.List<View> built;
-@@ -8798,8 +8189,8 @@
+@@ -8798,8 +8229,8 @@
          if(navigating)return;
          if (settingsGroup == STATS_PAGE) { finish(); return; }
          if (settingsGroup == QUICK_PAGE) { finish(); return; }
@@ -3136,7 +3403,7 @@
              navigating=true;Motion.navigate(column,-1f,()->{settingsPage=null;navigate();navigating=false;});
          }
          else if (settingsGroup == COUNTRY_PAGE) {
-@@ -8836,7 +8227,7 @@
+@@ -8836,7 +8267,7 @@
      private void chooseDesign() {
          Panel panel=Panel.with(this,skin,Text.DESIGN);
          panel.text(Text.DESIGN_NOTE).section(null);
@@ -3145,7 +3412,7 @@
          panel.option("Liquid Glass","glass".equals(Design.key()),true,()->applyDesign("glass"));
          panel.option("Fluent","fluent".equals(Design.key()),true,()->applyDesign("fluent"));
          panel.show();
-@@ -8945,7 +8336,7 @@
+@@ -8945,7 +8376,7 @@
  
      /** The side margin of the page: 16 in Material 3, as a compact window has it. */
      private int edge() {
@@ -3154,7 +3421,7 @@
      }
  
      /** The accent as text on the page: lighter on dark, darker on light. */
-@@ -8965,17 +8356,13 @@
+@@ -8965,17 +8396,13 @@
      }
  
      private View line() {
@@ -3179,7 +3446,7 @@
      }
  
      private static int iosColour(String name) {
-@@ -9025,10 +8412,8 @@
+@@ -9025,10 +8452,8 @@
          LinearLayout row = new LinearLayout(this);
          row.setOrientation(LinearLayout.HORIZONTAL);
          row.setGravity(Gravity.CENTER_VERTICAL);
@@ -3192,7 +3459,7 @@
          Motion.press(row);
          return row;
      }
-@@ -9037,8 +8422,7 @@
+@@ -9037,8 +8462,7 @@
          TextView view = new TextView(this);
          view.setText(text);
          view.setTextColor(skin.text);
@@ -3202,7 +3469,7 @@
          view.setIncludeFontPadding(false);view.setPadding(0,0,dp(12),0);
          return view;
      }
-@@ -9062,8 +8446,7 @@
+@@ -9062,8 +8486,7 @@
      }
  
      private View sized(View view, int height) {
@@ -3222,7 +3489,18 @@
          long probe = Probe.start();
          // TikTok's light or dark always follows the phone (SystemTheme, from ttcuz)
          SystemTheme.screen(activity);
-@@ -79,18 +80,18 @@
+@@ -59,9 +60,7 @@
+         // 2.4, from ttcuz: touches seen for the video opening out of its profile card; the feed's scroll effect
+         TouchHook.hook(activity);
+         Ambient.resumed(activity);
+-        if (activity.getClass().getName().endsWith(".MainActivity")) { FeedScroll.attach(activity); NoFeed.attach(activity); MusicTab.attach(activity); }
+-        MusicDetail.resumed(activity);
+-        TunePlayer.screen(activity);
++        if (activity.getClass().getName().endsWith(".MainActivity")) { FeedScroll.attach(activity); NoFeed.attach(activity); WhyTabs.attach(activity); }
+         Plugins.onActivityResumed(activity);
+         Plugins.screen(activity);
+         FlagGuard.shown();
+@@ -79,18 +78,18 @@
              if (decor != null) decor.post(() -> { try { Themes.relook(); } catch (Throwable ignored) {} });
          }
          Screen.at(activity);
@@ -3244,7 +3522,7 @@
          }
          Probe.stop(Probe.SHOWN, probe);
  
-@@ -179,6 +180,8 @@
+@@ -179,6 +178,8 @@
  
      @Override
      public void onActivityPaused(Activity activity) {
@@ -3253,7 +3531,7 @@
          Plugins.onActivityPaused(activity);
          MotionCues.paused(activity);
          Tutorial.paused(activity);
-@@ -356,7 +359,7 @@
+@@ -356,7 +357,7 @@
          circle.setColor(0xFF000000);
          glyph.setBackground(circle);
          glyph.setClipToOutline(true);
@@ -3517,17 +3795,795 @@
      static final String[] TUTORIAL_PAGES = {null, "#1", null, "#9", "streaks", "#2", null};
  
      /** 0 for Russian, 1 for Ukrainian, 2 for everything else: for {@link Local}. */
---- a/inject/java/cat/narezany/margyt/TuneService.java
-+++ b/inject/java/cat/narezany/margyt/TuneService.java
-@@ -53,7 +53,7 @@
-     public void onCreate() {
-         super.onCreate();
-         try {
--            MediaSession created = new MediaSession(this, "MargyT");
-+            MediaSession created = new MediaSession(this, "WhyTok");
-             created.setCallback(new MediaSession.Callback() {
-                 @Override
-                 public void onPlay() {
+--- a/inject/java/cat/narezany/margyt/TouchHook.java
++++ b/inject/java/cat/narezany/margyt/TouchHook.java
+@@ -36,7 +36,6 @@
+                         if (args != null && args.length == 1 && args[0] instanceof MotionEvent
+                                 && method.getName().equals("dispatchTouchEvent")) {
+                             try {
+-                                if (MusicTab.touch(activity, (MotionEvent) args[0])) return true;
+                                 if (PresentsTab.touch(activity, (MotionEvent) args[0])) return true;
+                             } catch (Throwable error) {
+                                 Diary.note("music tab touch: " + error);
+@@ -55,7 +54,6 @@
+                         if (args != null && args.length == 1 && args[0] instanceof android.view.KeyEvent
+                                 && method.getName().equals("dispatchKeyEvent")) {
+                             android.view.KeyEvent key = (android.view.KeyEvent) args[0];
+-                            if (key.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK && MusicTab.back(activity, key)) return true;
+                         }
+                         try {
+                             return method.invoke(base, args);
+--- a/inject/java/cat/narezany/margyt/TuneParts.java
++++ b/inject/java/cat/narezany/margyt/TuneParts.java
+@@ -41,175 +41,6 @@
+         return Expressive.mix(a, b, t);
+     }
+ 
+-    static final class Wave extends View {
+-        interface Listener {
+-            void moved(float progress);
+-
+-            void ended(float progress);
+-        }
+-
+-        private final Paint active = new Paint(Paint.ANTI_ALIAS_FLAG), inactive = new Paint(Paint.ANTI_ALIAS_FLAG), thumb = new Paint(Paint.ANTI_ALIAS_FLAG);
+-        private final TextPaint time = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+-        private final Path wave = new Path();
+-        private Listener listener;
+-        private float progress, dragProgress, amplitude, phase, thumbScale = 1f;
+-        private boolean dragging, playing, times = true;
+-        private long duration, lastFrame;
+-
+-        Wave(Context context) {
+-            super(context);
+-            active.setStyle(Paint.Style.STROKE);
+-            active.setStrokeCap(Paint.Cap.ROUND);
+-            active.setStrokeJoin(Paint.Join.ROUND);
+-            active.setStrokeWidth(dp(context, 4));
+-            inactive.setStyle(Paint.Style.STROKE);
+-            inactive.setStrokeCap(Paint.Cap.ROUND);
+-            inactive.setStrokeWidth(dp(context, 4));
+-            time.setTextSize(dp(context, 12));
+-            time.setFontFeatureSettings("tnum");
+-        }
+-
+-        void listener(Listener listener) {
+-            this.listener = listener;
+-        }
+-
+-        void colours(int on, int off, int text) {
+-            active.setColor(on);
+-            thumb.setColor(on);
+-            inactive.setColor(off);
+-            time.setColor(text);
+-            invalidate();
+-        }
+-
+-        void showTimes(boolean value) {
+-            times = value;
+-            requestLayout();
+-        }
+-
+-        void duration(long ms) {
+-            if (duration == ms) return;
+-            duration = Math.max(0, ms);
+-            invalidate();
+-        }
+-
+-        void progress(float value) {
+-            value = Math.max(0f, Math.min(1f, value));
+-            if (value == progress) return;
+-            progress = value;
+-            if (!dragging) invalidate();
+-        }
+-
+-        boolean dragging() {
+-            return dragging;
+-        }
+-
+-        float dragValue() {
+-            return dragProgress;
+-        }
+-
+-        void playing(boolean value) {
+-            if (playing == value) return;
+-            playing = value;
+-            lastFrame = 0;
+-            invalidate();
+-        }
+-
+-        @Override
+-        protected void onMeasure(int widthSpec, int heightSpec) {
+-            super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(dp(getContext(), times ? 54 : 32), MeasureSpec.EXACTLY));
+-        }
+-
+-        @Override
+-        protected void onDraw(Canvas canvas) {
+-            Context c = getContext();
+-            long now = SystemClock.elapsedRealtime();
+-            float dt = lastFrame == 0 ? 0 : Math.min(64, now - lastFrame);
+-            lastFrame = now;
+-            float targetAmp = playing && !dragging ? 1f : 0f;
+-            if (amplitude < targetAmp) amplitude = Math.min(targetAmp, amplitude + dt / 350f);
+-            else if (amplitude > targetAmp) amplitude = Math.max(targetAmp, amplitude - dt / 350f);
+-            if (amplitude > 0) phase = (phase + (float) (2 * Math.PI) * dt / 1300f) % (float) (2 * Math.PI);
+-            float targetThumb = dragging ? 1.35f : 1f;
+-            if (thumbScale != targetThumb) {
+-                float step = dt / 150f * 0.35f;
+-                thumbScale = thumbScale < targetThumb ? Math.min(targetThumb, thumbScale + step) : Math.max(targetThumb, thumbScale - step);
+-            }
+-            float left = dp(c, 10), right = getWidth() - dp(c, 10), cy = dp(c, 16);
+-            float p = dragging ? dragProgress : progress;
+-            float x = left + (right - left) * p;
+-            float thumbR = dp(c, 7) * thumbScale, gap = dp(c, 4);
+-            float activeEnd = x - thumbR - gap;
+-            if (activeEnd > left) {
+-                if (amplitude <= 0.01f) canvas.drawLine(left, cy, activeEnd, cy, active);
+-                else {
+-                    float length = dp(c, 36), amp = dp(c, 3.2f) * amplitude, ramp = length / 2f, step = Math.max(1, dp(c, 1.5f));
+-                    wave.rewind();
+-                    for (float xi = left; ; xi += step) {
+-                        float cx = Math.min(xi, activeEnd);
+-                        float env = Math.min(1f, Math.min((cx - left) / ramp, (activeEnd - cx) / ramp));
+-                        float y = cy + amp * Math.max(0, env) * (float) Math.sin(2 * Math.PI * (cx - left) / length - phase);
+-                        if (cx == left) wave.moveTo(cx, y);
+-                        else wave.lineTo(cx, y);
+-                        if (cx >= activeEnd) break;
+-                    }
+-                    canvas.drawPath(wave, active);
+-                }
+-            }
+-            float inactiveStart = x + thumbR + gap;
+-            if (inactiveStart < right) canvas.drawLine(inactiveStart, cy, right, cy, inactive);
+-            if (right - x > thumbR + dp(c, 6)) canvas.drawCircle(right, cy, dp(c, 2), thumb);
+-            canvas.drawCircle(x, cy, thumbR, thumb);
+-            if (times && duration > 0) {
+-                long at = (long) (p * duration);
+-                String nowText = TuneViews.time(at), leftText = "-" + TuneViews.time(Math.max(0, duration - at));
+-                float baseline = getHeight() - dp(c, 6);
+-                canvas.drawText(nowText, left - dp(c, 2), baseline, time);
+-                canvas.drawText(leftText, right + dp(c, 2) - time.measureText(leftText), baseline, time);
+-            }
+-            if (amplitude > 0 || amplitude != targetAmp || thumbScale != targetThumb) {
+-                if (isAttachedToWindow() && getVisibility() == VISIBLE) postInvalidateOnAnimation();
+-            } else lastFrame = 0;
+-        }
+-
+-        private float fromX(float x) {
+-            float left = dp(getContext(), 10), right = getWidth() - dp(getContext(), 10);
+-            return Math.max(0f, Math.min(1f, (x - left) / Math.max(1, right - left)));
+-        }
+-
+-        @Override
+-        public boolean onTouchEvent(MotionEvent ev) {
+-            switch (ev.getActionMasked()) {
+-                case MotionEvent.ACTION_DOWN:
+-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+-                    dragging = true;
+-                    dragProgress = fromX(ev.getX());
+-                    lastFrame = 0;
+-                    if (listener != null) listener.moved(dragProgress);
+-                    invalidate();
+-                    return true;
+-                case MotionEvent.ACTION_MOVE:
+-                    if (!dragging) return false;
+-                    dragProgress = fromX(ev.getX());
+-                    if (listener != null) listener.moved(dragProgress);
+-                    invalidate();
+-                    return true;
+-                case MotionEvent.ACTION_UP:
+-                    if (!dragging) return false;
+-                    dragProgress = fromX(ev.getX());
+-                    progress = dragProgress;
+-                    dragging = false;
+-                    if (listener != null) listener.ended(progress);
+-                    invalidate();
+-                    return true;
+-                case MotionEvent.ACTION_CANCEL:
+-                    dragging = false;
+-                    invalidate();
+-                    return true;
+-            }
+-            return false;
+-        }
+-    }
+-
+     static final class Button extends FrameLayout {
+         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+         private final RectF rect = new RectF();
+@@ -370,351 +201,4 @@
+         }
+     }
+ 
+-    static final class Ambient extends View {
+-        private static final int SIZE = 64, INNER = 34;
+-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+-        private final RectF rect = new RectF();
+-        private final Rect anchorRect = new Rect();
+-        private final Handler main = new Handler(Looper.getMainLooper());
+-        private View anchor;
+-        private Bitmap glow, oldGlow;
+-        private long fadeStart;
+-        private float strength = 1f, modeFactor = 1f;
+-        private boolean breathing;
+-        private int generation;
+-        private final Runnable tick = new Runnable() {
+-            @Override
+-            public void run() {
+-                breathe();
+-                if (breathing) main.postDelayed(this, 50);
+-            }
+-        };
+-
+-        Ambient(Context context) {
+-            super(context);
+-        }
+-
+-        void anchor(View view) {
+-            anchor = view;
+-            view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> invalidate());
+-        }
+-
+-        void strength(float value) {
+-            strength = value;
+-            breathe();
+-        }
+-
+-        void mode(float value) {
+-            if (modeFactor == value) return;
+-            final float from = modeFactor;
+-            ValueAnimator animator = ValueAnimator.ofFloat(0, 1);
+-            animator.setDuration(300);
+-            animator.addUpdateListener(a -> {
+-                modeFactor = from + (value - from) * (float) a.getAnimatedValue();
+-                breathe();
+-            });
+-            animator.start();
+-        }
+-
+-        void breathing(boolean on) {
+-            if (breathing == on) return;
+-            breathing = on;
+-            main.removeCallbacks(tick);
+-            if (on && isAttachedToWindow()) tick.run();
+-        }
+-
+-        private void breathe() {
+-            float t = 0.5f;
+-            if (breathing) t = (float) (Math.sin(2 * Math.PI * (SystemClock.elapsedRealtime() % 7000) / 7000) + 1) / 2f;
+-            setAlpha(strength * modeFactor * (0.72f + 0.28f * t));
+-            float scale = 1f + 0.06f * t;
+-            setScaleX(scale);
+-            setScaleY(scale);
+-        }
+-
+-        void source(final Bitmap small) {
+-            final int gen = ++generation;
+-            if (small == null || small.isRecycled()) {
+-                swap(null);
+-                return;
+-            }
+-            Net.away("ambient", () -> {
+-                Bitmap made = null;
+-                try {
+-                    made = glow(small);
+-                } catch (Throwable ignored) {
+-                }
+-                final Bitmap result = made;
+-                main.post(() -> {
+-                    if (gen == generation) swap(result);
+-                });
+-            });
+-        }
+-
+-        private void swap(Bitmap next) {
+-            oldGlow = glow;
+-            glow = next;
+-            fadeStart = SystemClock.elapsedRealtime();
+-            invalidate();
+-        }
+-
+-        private static Bitmap glow(Bitmap small) {
+-            Bitmap out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888);
+-            Canvas canvas = new Canvas(out);
+-            Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+-            ColorMatrix matrix = new ColorMatrix();
+-            matrix.setSaturation(1.35f);
+-            p.setColorFilter(new ColorMatrixColorFilter(matrix));
+-            int off = (SIZE - INNER) / 2;
+-            canvas.drawBitmap(small, null, new Rect(off, off, off + INNER, off + INNER), p);
+-            int[] px = new int[SIZE * SIZE];
+-            out.getPixels(px, 0, SIZE, 0, 0, SIZE, SIZE);
+-            blur(px, SIZE, SIZE, 7);
+-            blur(px, SIZE, SIZE, 7);
+-            blur(px, SIZE, SIZE, 6);
+-            out.setPixels(px, 0, SIZE, 0, 0, SIZE, SIZE);
+-            return out;
+-        }
+-
+-        private static void blur(int[] px, int w, int h, int r) {
+-            float[] a = new float[w * h], rr = new float[w * h], g = new float[w * h], b = new float[w * h];
+-            for (int i = 0; i < px.length; i++) {
+-                int c = px[i];
+-                float al = (c >>> 24) / 255f;
+-                a[i] = al;
+-                rr[i] = ((c >> 16) & 0xff) * al;
+-                g[i] = ((c >> 8) & 0xff) * al;
+-                b[i] = (c & 0xff) * al;
+-            }
+-            pass(a, rr, g, b, w, h, r, true);
+-            pass(a, rr, g, b, w, h, r, false);
+-            for (int i = 0; i < px.length; i++) {
+-                float al = a[i];
+-                if (al <= 0.001f) {
+-                    px[i] = 0;
+-                    continue;
+-                }
+-                px[i] = (Math.min(255, Math.round(al * 255)) << 24) | (Math.min(255, Math.round(rr[i] / al)) << 16)
+-                        | (Math.min(255, Math.round(g[i] / al)) << 8) | Math.min(255, Math.round(b[i] / al));
+-            }
+-        }
+-
+-        private static void pass(float[] a, float[] r, float[] g, float[] b, int w, int h, int radius, boolean horizontal) {
+-            int len = horizontal ? w : h, lines = horizontal ? h : w;
+-            float[] ta = new float[len], tr = new float[len], tg = new float[len], tb = new float[len];
+-            float div = 2 * radius + 1;
+-            for (int line = 0; line < lines; line++) {
+-                for (int i = 0; i < len; i++) {
+-                    float sa = 0, sr = 0, sg = 0, sb = 0;
+-                    for (int k = -radius; k <= radius; k++) {
+-                        int j = i + k;
+-                        if (j < 0 || j >= len) continue;
+-                        int idx = horizontal ? line * w + j : j * w + line;
+-                        sa += a[idx];
+-                        sr += r[idx];
+-                        sg += g[idx];
+-                        sb += b[idx];
+-                    }
+-                    ta[i] = sa / div;
+-                    tr[i] = sr / div;
+-                    tg[i] = sg / div;
+-                    tb[i] = sb / div;
+-                }
+-                for (int i = 0; i < len; i++) {
+-                    int idx = horizontal ? line * w + i : i * w + line;
+-                    a[idx] = ta[i];
+-                    r[idx] = tr[i];
+-                    g[idx] = tg[i];
+-                    b[idx] = tb[i];
+-                }
+-            }
+-        }
+-
+-        @Override
+-        public boolean hasOverlappingRendering() {
+-            return false;
+-        }
+-
+-        @Override
+-        protected void onAttachedToWindow() {
+-            super.onAttachedToWindow();
+-            main.removeCallbacks(tick);
+-            if (breathing) tick.run();
+-            else breathe();
+-        }
+-
+-        @Override
+-        protected void onDetachedFromWindow() {
+-            super.onDetachedFromWindow();
+-            main.removeCallbacks(tick);
+-        }
+-
+-        private boolean findAnchor() {
+-            if (anchor == null || anchor.getWidth() == 0) return false;
+-            float x = 0, y = 0;
+-            View v = anchor;
+-            while (v != null && v != getParent()) {
+-                x += v.getLeft() + v.getTranslationX();
+-                y += v.getTop() + v.getTranslationY();
+-                v = v.getParent() instanceof View ? (View) v.getParent() : null;
+-            }
+-            if (v == null) return false;
+-            x -= getLeft();
+-            y -= getTop();
+-            anchorRect.set((int) x, (int) y, (int) x + anchor.getWidth(), (int) y + anchor.getHeight());
+-            return true;
+-        }
+-
+-        @Override
+-        protected void onDraw(Canvas canvas) {
+-            if (glow == null && oldGlow == null) return;
+-            if (!findAnchor()) return;
+-            float side = Math.max(anchorRect.width(), anchorRect.height()), grow = side * 0.62f;
+-            rect.set(anchorRect.left - grow, anchorRect.top - grow, anchorRect.right + grow, anchorRect.bottom + grow);
+-            if (getPivotX() != rect.centerX()) setPivotX(rect.centerX());
+-            if (getPivotY() != rect.centerY()) setPivotY(rect.centerY());
+-            float fade = Math.min(1f, (SystemClock.elapsedRealtime() - fadeStart) / 700f);
+-            if (oldGlow != null && fade < 1f) {
+-                paint.setAlpha((int) (255 * (1f - fade)));
+-                canvas.drawBitmap(oldGlow, null, rect, paint);
+-            }
+-            if (glow != null) {
+-                paint.setAlpha((int) (255 * fade));
+-                canvas.drawBitmap(glow, null, rect, paint);
+-            }
+-            if (fade < 1f) invalidate();
+-            else oldGlow = null;
+-        }
+-    }
+-
+-    static final class Letter extends Drawable {
+-        private final String glyph;
+-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+-        private final Rect ink = new Rect();
+-        private final float fill;
+-        private int measuredFor = -1;
+-
+-        Letter(String glyph, float fill) {
+-            this.glyph = glyph;
+-            this.fill = fill;
+-            paint.setColor(Color.WHITE);
+-            paint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+-        }
+-
+-        @Override
+-        public void draw(Canvas canvas) {
+-            Rect b = getBounds();
+-            int side = Math.min(b.width(), b.height());
+-            if (side <= 0) return;
+-            if (measuredFor != side) {
+-                measuredFor = side;
+-                paint.setTextSize(100);
+-                paint.getTextBounds(glyph, 0, glyph.length(), ink);
+-                float big = Math.max(1, Math.max(ink.width(), ink.height()));
+-                paint.setTextSize(100f * side * fill / big);
+-                paint.getTextBounds(glyph, 0, glyph.length(), ink);
+-            }
+-            canvas.drawText(glyph, b.exactCenterX() - ink.left - ink.width() / 2f, b.exactCenterY() - ink.top - ink.height() / 2f, paint);
+-        }
+-
+-        @Override
+-        public void setAlpha(int alpha) {
+-            paint.setAlpha(alpha);
+-            invalidateSelf();
+-        }
+-
+-        @Override
+-        public void setColorFilter(ColorFilter filter) {
+-            paint.setColorFilter(filter);
+-            invalidateSelf();
+-        }
+-
+-        @Override
+-        public int getOpacity() {
+-            return PixelFormat.TRANSLUCENT;
+-        }
+-    }
+-
+-    static final class Scheme {
+-        int bg, base, text, gray, primary, onPrimary, container, onContainer, track;
+-
+-        Scheme blend(Scheme to, float t) {
+-            Scheme s = new Scheme();
+-            s.bg = blend(bg, to.bg, t);
+-            s.base = blend(base, to.base, t);
+-            s.text = blend(text, to.text, t);
+-            s.gray = blend(gray, to.gray, t);
+-            s.primary = blend(primary, to.primary, t);
+-            s.onPrimary = blend(onPrimary, to.onPrimary, t);
+-            s.container = blend(container, to.container, t);
+-            s.onContainer = blend(onContainer, to.onContainer, t);
+-            s.track = blend(track, to.track, t);
+-            return s;
+-        }
+-
+-        private static int blend(int a, int b, float t) {
+-            return Expressive.mix(a, b, t);
+-        }
+-
+-        static Scheme of(int seed, int bg, int base, boolean dark) {
+-            float[] v = new float[3];
+-            android.graphics.Color.colorToHSV(seed, v);
+-            float h = v[0], sat = Math.min(v[1], 0.8f);
+-            Scheme s = new Scheme();
+-            s.bg = bg;
+-            s.base = base;
+-            s.text = dark ? 0xFFF1F1F1 : 0xFF161616;
+-            s.gray = dark ? 0xFFB5B5B5 : 0xFF5A5A5A;
+-            if (dark) {
+-                s.primary = hsl(h, sat, 0.78f);
+-                s.onPrimary = hsl(h, sat * 0.9f, 0.16f);
+-                s.container = hsl(h, sat * 0.55f, 0.28f);
+-                s.onContainer = hsl(h, sat * 0.5f, 0.9f);
+-            } else {
+-                s.primary = hsl(h, sat, 0.38f);
+-                s.onPrimary = 0xFFFFFFFF;
+-                s.container = hsl(h, sat * 0.6f, 0.86f);
+-                s.onContainer = hsl(h, sat * 0.6f, 0.14f);
+-            }
+-            s.track = Expressive.mix(bg, s.primary, dark ? 0.26f : 0.22f);
+-            return s;
+-        }
+-
+-        static int hsl(float h, float s, float l) {
+-            s = Math.max(0, Math.min(1, s));
+-            l = Math.max(0, Math.min(1, l));
+-            float c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60f) % 2 - 1)), m = l - c / 2;
+-            float r, g, b;
+-            if (h < 60) { r = c; g = x; b = 0; }
+-            else if (h < 120) { r = x; g = c; b = 0; }
+-            else if (h < 180) { r = 0; g = c; b = x; }
+-            else if (h < 240) { r = 0; g = x; b = c; }
+-            else if (h < 300) { r = x; g = 0; b = c; }
+-            else { r = c; g = 0; b = x; }
+-            return 0xFF000000 | (Math.round((r + m) * 255) << 16) | (Math.round((g + m) * 255) << 8) | Math.round((b + m) * 255);
+-        }
+-
+-        static int[] picked(Bitmap small) {
+-            int w = small.getWidth(), h = small.getHeight();
+-            int[] px = new int[w * h];
+-            small.getPixels(px, 0, w, 0, 0, w, h);
+-            float[] bins = new float[36];
+-            float[] hsv = new float[3];
+-            long r = 0, g = 0, b = 0;
+-            for (int c : px) {
+-                r += (c >> 16) & 0xFF;
+-                g += (c >> 8) & 0xFF;
+-                b += c & 0xFF;
+-                Color.colorToHSV(c, hsv);
+-                if (hsv[1] < 0.18f || hsv[2] < 0.15f) continue;
+-                bins[(int) (hsv[0] / 10) % 36] += hsv[1] * hsv[2];
+-            }
+-            int best = -1;
+-            for (int i = 0; i < bins.length; i++) if (best < 0 || bins[i] > bins[best]) best = i;
+-            int n = Math.max(1, px.length);
+-            int average = 0xFF000000 | ((int) (r / n) << 16) | ((int) (g / n) << 8) | (int) (b / n);
+-            int seed = best >= 0 && bins[best] > n * 0.02f ? Color.HSVToColor(new float[]{best * 10 + 5, 0.7f, 0.8f}) : average;
+-            return new int[]{seed, average};
+-        }
+-    }
+ }
+--- a/inject/java/cat/narezany/margyt/TuneViews.java
++++ b/inject/java/cat/narezany/margyt/TuneViews.java
+@@ -107,238 +107,6 @@
+         return pill;
+     }
+ 
+-    static final class Slider extends View {
+-        private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG), done = new Paint(Paint.ANTI_ALIAS_FLAG), knob = new Paint(Paint.ANTI_ALIAS_FLAG);
+-        private float value;
+-        private boolean held;
+-        private float heldValue;
+-
+-        Slider(Context context, int ink, int rest) {
+-            super(context);
+-            track.setColor(rest);
+-            track.setStrokeCap(Paint.Cap.ROUND);
+-            done.setColor(ink);
+-            done.setStrokeCap(Paint.Cap.ROUND);
+-            knob.setColor(ink);
+-            setMinimumHeight(dp(context, 28));
+-        }
+-
+-        void set(float fraction) {
+-            if (held) return;
+-            value = Math.max(0f, Math.min(1f, fraction));
+-            invalidate();
+-        }
+-
+-        boolean held() {
+-            return held;
+-        }
+-
+-        float heldValue() {
+-            return heldValue;
+-        }
+-
+-        @Override
+-        protected void onDraw(Canvas canvas) {
+-            float d = getResources().getDisplayMetrics().density;
+-            float pad = 10 * d, y = getHeight() / 2f, w = getWidth() - pad * 2;
+-            float at = pad + w * (held ? heldValue : value);
+-            track.setStrokeWidth(4 * d);
+-            done.setStrokeWidth((held ? 6 : 4) * d);
+-            canvas.drawLine(Math.min(at + 6 * d, pad + w), y, pad + w, y, track);
+-            if (at > pad) canvas.drawLine(pad, y, at, y, done);
+-            canvas.drawRoundRect(at - 2 * d, y - (held ? 12 : 9) * d, at + 2 * d, y + (held ? 12 : 9) * d, 2 * d, 2 * d, knob);
+-        }
+-
+-        @Override
+-        public boolean onTouchEvent(MotionEvent event) {
+-            float d = getResources().getDisplayMetrics().density;
+-            float pad = 10 * d, w = getWidth() - pad * 2;
+-            float fraction = Math.max(0f, Math.min(1f, (event.getX() - pad) / Math.max(1f, w)));
+-            switch (event.getActionMasked()) {
+-                case MotionEvent.ACTION_DOWN:
+-                    held = true;
+-                    getParent().requestDisallowInterceptTouchEvent(true);
+-                case MotionEvent.ACTION_MOVE:
+-                    heldValue = fraction;
+-                    invalidate();
+-                    return true;
+-                case MotionEvent.ACTION_UP:
+-                    heldValue = fraction;
+-                    held = false;
+-                    value = fraction;
+-                    long end = TunePlayer.duration();
+-                    if (end > 0) TunePlayer.seek((long) (end * fraction));
+-                    invalidate();
+-                    return true;
+-                case MotionEvent.ACTION_CANCEL:
+-                    held = false;
+-                    invalidate();
+-                    return true;
+-            }
+-            return true;
+-        }
+-    }
+-
+-    static final class Card extends LinearLayout implements TunePlayer.Listener, Tunes.Watcher {
+-        private final Skin skin;
+-        private Tune tune;
+-        private final ImageView art, heart, play;
+-        private final TextView title, artist, now, end, trouble;
+-        private final Slider slider;
+-        private final LinearLayout extras;
+-
+-        Card(Context context, Skin skin, Tune tune) {
+-            super(context);
+-            this.skin = skin;
+-            this.tune = tune;
+-            setOrientation(VERTICAL);
+-            int pad = dp(context, 16);
+-            setPadding(pad, pad, pad, dp(context, 12));
+-            float r = dp(context, 28);
+-            GradientDrawable ground = new GradientDrawable();
+-            ground.setColor(Design.m3SurfaceHigh(skin));
+-            ground.setCornerRadius(r);
+-            setBackground(ground);
+-            int ink = Design.m3OnSurface(skin), soft = Design.m3OnSurfaceVariant(skin), primary = Design.m3Primary(skin);
+-
+-            LinearLayout head = new LinearLayout(context);
+-            head.setGravity(Gravity.CENTER_VERTICAL);
+-            art = cover(context, 56, 14, Design.m3SurfaceHighest(skin));
+-            head.addView(art);
+-            LinearLayout words = new LinearLayout(context);
+-            words.setOrientation(VERTICAL);
+-            title = text(context, "", ink, 16, true);
+-            artist = text(context, "", soft, 13, false);
+-            words.addView(title);
+-            words.addView(artist);
+-            LinearLayout.LayoutParams wordsAt = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+-            wordsAt.leftMargin = dp(context, 14);
+-            wordsAt.rightMargin = dp(context, 8);
+-            head.addView(words, wordsAt);
+-            heart = button(context, "favorite", ink, 0, 44, 24, v -> {
+-                if (this.tune != null) Tunes.toggle(this.tune);
+-            });
+-            head.addView(heart);
+-            addView(head);
+-
+-            slider = new Slider(context, primary, (primary & 0xFFFFFF) | 0x3D000000);
+-            LinearLayout.LayoutParams sliderAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 32));
+-            sliderAt.topMargin = dp(context, 10);
+-            addView(slider, sliderAt);
+-            LinearLayout times = new LinearLayout(context);
+-            now = text(context, "0:00", soft, 12, false);
+-            end = text(context, "0:00", soft, 12, false);
+-            end.setGravity(Gravity.END);
+-            times.addView(now, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+-            times.addView(end, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+-            times.setPadding(dp(context, 8), 0, dp(context, 8), 0);
+-            addView(times);
+-
+-            LinearLayout controls = new LinearLayout(context);
+-            controls.setGravity(Gravity.CENTER);
+-            int tonal = Design.m3TonalContainer(skin), onTonal = Design.m3OnTonalContainer(skin);
+-            controls.addView(button(context, "replay", ink, 0, 48, 24, v -> TunePlayer.restart()));
+-            controls.addView(gap(context, 8));
+-            controls.addView(button(context, "replay_10", ink, 0, 48, 26, v -> TunePlayer.skip(-10000)));
+-            controls.addView(gap(context, 10));
+-            play = button(context, "play_arrow", Design.m3OnPrimary(skin), primary, 68, 34, v -> press());
+-            controls.addView(play);
+-            controls.addView(gap(context, 10));
+-            controls.addView(button(context, "forward_10", ink, 0, 48, 26, v -> TunePlayer.skip(10000)));
+-            controls.addView(gap(context, 8));
+-            controls.addView(button(context, "skip_next_fill", ink, 0, 48, 26, v -> TunePlayer.next()));
+-            LinearLayout.LayoutParams controlsAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+-            controlsAt.topMargin = dp(context, 6);
+-            addView(controls, controlsAt);
+-
+-            trouble = text(context, "", Design.m3Error(skin), 13, false);
+-            trouble.setGravity(Gravity.CENTER);
+-            trouble.setVisibility(GONE);
+-            addView(trouble, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+-
+-            extras = new LinearLayout(context);
+-            extras.setGravity(Gravity.CENTER);
+-            LinearLayout.LayoutParams extrasAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+-            extrasAt.topMargin = dp(context, 10);
+-            addView(extras, extrasAt);
+-            extras.setVisibility(GONE);
+-            fill();
+-        }
+-
+-        LinearLayout extras() {
+-            extras.setVisibility(VISIBLE);
+-            return extras;
+-        }
+-
+-        void tune(Tune tune) {
+-            this.tune = tune;
+-            fill();
+-        }
+-
+-        Tune tune() {
+-            return tune;
+-        }
+-
+-        private void press() {
+-            if (tune == null) return;
+-            TunePlayer.toggle(tune);
+-        }
+-
+-        private static View gap(Context context, int dp) {
+-            View gap = new View(context);
+-            gap.setLayoutParams(new LinearLayout.LayoutParams(dp(context, dp), 1));
+-            return gap;
+-        }
+-
+-        private void fill() {
+-            if (tune == null) {
+-                title.setText(Local.of("Загружаю звук..."));
+-                artist.setText("");
+-                return;
+-            }
+-            Tune shown = TunePlayer.isCurrent(tune) ? TunePlayer.current() : tune;
+-            title.setText(shown.title == null || shown.title.isEmpty() ? Local.of("Без названия") : shown.title);
+-            artist.setText(shown.line());
+-            if (shown.cover != null && !shown.cover.equals(art.getTag(0x7e0c0a01))) Covers.into(art, shown.cover);
+-            boolean liked = Tunes.isLiked(tune);
+-            glyph(heart, liked ? "favorite_fill" : "favorite", liked ? Design.m3Primary(skin) : Design.m3OnSurface(skin));
+-            heart.setAlpha(Tunes.loading(tune) ? 0.5f : 1f);
+-            boolean mine = TunePlayer.isCurrent(tune);
+-            boolean playing = mine && TunePlayer.playing();
+-            glyph(play, playing ? "pause_fill" : "play_arrow", Design.m3OnPrimary(skin));
+-            play.setAlpha(mine && TunePlayer.loading() ? 0.6f : 1f);
+-            long length = mine ? TunePlayer.duration() : tune.duration;
+-            long pos = mine ? TunePlayer.position() : 0;
+-            if (slider.held()) pos = (long) (length * slider.heldValue());
+-            slider.set(length > 0 ? pos / (float) length : 0f);
+-            now.setText(time(pos));
+-            end.setText(time(length));
+-            String problem = mine ? TunePlayer.trouble() : null;
+-            trouble.setText(problem == null ? "" : problem);
+-            trouble.setVisibility(problem == null ? GONE : VISIBLE);
+-        }
+-
+-        @Override
+-        public void changed() {
+-            fill();
+-        }
+-
+-        @Override
+-        protected void onAttachedToWindow() {
+-            super.onAttachedToWindow();
+-            TunePlayer.listen(this);
+-            Tunes.watch(this);
+-            fill();
+-        }
+-
+-        @Override
+-        protected void onDetachedFromWindow() {
+-            TunePlayer.unlisten(this);
+-            Tunes.forget(this);
+-            super.onDetachedFromWindow();
+-        }
+-    }
+-
+     static FrameLayout.LayoutParams fill() {
+         return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+     }
 --- a/inject/java/cat/narezany/margyt/UiMotion.java
 +++ b/inject/java/cat/narezany/margyt/UiMotion.java
 @@ -38,6 +38,7 @@
@@ -4144,7 +5200,7 @@
 +    static void editor(Activity a){
 +        if(!developer())return;
 +        LinearLayout form=new LinearLayout(a);form.setOrientation(LinearLayout.VERTICAL);int p=dp(a,18);form.setPadding(p,p,p,0);
-+        EditText version=field(a,form,"Версия, например 0.1.0-alpha.6",false,46);
++        EditText version=field(a,form,"Версия, например 0.1.0-alpha.7",false,46);
 +        EditText post=field(a,form,"Номер поста @WhyTokMod",false,60);
 +        EditText note=field(a,form,"Что изменилось",true,800);
 +        ScrollView sc=new ScrollView(a);sc.addView(form);
@@ -4241,7 +5297,19 @@
          # Margy Store under its new name and its old one: without this Android 11
          # and later will not tell the mod whether the store is there at all
          manifest_module.add_queries(manifest, ["cat.narezany.store", "cat.narezany.patcher", "cat.narezany.margycode"])
-@@ -443,10 +442,8 @@
+@@ -291,11 +290,6 @@
+         for permission in ALARM_PERMISSIONS:
+             manifest_module.add_permission(manifest, permission)
+         manifest_module.add_receiver(manifest, ALARM_RECEIVER, ALARM_ACTIONS)
+-        if not self.lite:
+-            manifest_module.add_service(manifest, PACKAGE + ".TuneService", 0x2)
+-            for permission in ("android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"):
+-                manifest_module.add_permission(manifest, permission)
+-            self.detail("%s.TuneService declared: music plays with the screen off" % PACKAGE)
+         self.detail("%s declared: streak sends wake on the system clock" % ALARM_RECEIVER)
+         # what the patcher app asks an installed mod: which mod, which version
+         if os.environ.get("MARGYT_PROFILEABLE") == "1":
+@@ -443,10 +437,8 @@
          one thing it refuses to do -- so the emblem travels as bytes in a class
          instead, and is decoded once when it is first drawn.
          """
@@ -4254,7 +5322,7 @@
          chunks = [png[at:at + 76] for at in range(0, len(png), 76)]
          body = "\n                    + ".join('"%s"' % chunk for chunk in chunks)
  
-@@ -745,7 +742,7 @@
+@@ -745,7 +737,7 @@
          ("deltamargyt", "Deltamargyt"),
          ("mteam", "Mteam"),
          ("deled", "сиводня йа нарисават картино"),
@@ -4263,7 +5331,7 @@
          ("tigr", "айй тигрр"),
          ("govno", "че за говно"),
          ("glamour", "Гламурная"),
-@@ -756,7 +753,7 @@
+@@ -756,7 +748,7 @@
          ("margyrialyou", "Margyrial You"),
          ("margyrial3", "Margyrial 3"),
          # 2.3.0: the default is the Vice City picture now, so the mint note is a choice like the others
@@ -4272,7 +5340,7 @@
          # 2.3.1: the party hat is the default now, so Vice City is a choice like the others
          ("vicecity", "Вайс-Сити"),
          ("party", "Праздничная"),
-@@ -778,6 +775,11 @@
+@@ -778,6 +770,11 @@
          if not artwork.DEFAULT_RASTER:
              return None
          folder = os.path.join(self.root, artwork.DEFAULT_RASTER)
@@ -4284,7 +5352,7 @@
          if not all(os.path.exists(os.path.join(folder, n + ".png")) for n in ("background", "foreground", "full")):
              return None
          from PIL import Image
-@@ -1126,6 +1128,10 @@
+@@ -1126,6 +1123,10 @@
              if not counts:
                  continue
              apk.replace(name, patched)

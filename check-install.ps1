@@ -1,7 +1,7 @@
-param([string]$Apk = "$PSScriptRoot\WhyTok-0.1.0-alpha.3.apk", [switch]$Install)
+param([string]$Apk = "$PSScriptRoot\WhyTok-0.1.0-alpha.4.apk", [switch]$Install)
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath $Apk -PathType Leaf)) { throw "APK missing: $Apk" }
-$expected = '979d2a794967a400714fcdf8cfd17efd377b36825de701568838bdd7bc9bd52a'
+$expected = '3d1da4f5eaeb9b4e5704a3acd5e28130cdeca18dd6f6b72c824489faa8fbf7ab'
 if ((Get-FileHash -LiteralPath $Apk -Algorithm SHA256).Hash -ne $expected) {
     throw 'File differs from the verified WhyTok build. Download it again.'
 }

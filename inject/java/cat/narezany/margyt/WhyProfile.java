@@ -1,112 +1,128 @@
 package cat.narezany.margyt;
 
 import android.content.*;
+import android.graphics.Color;
 import android.os.*;
+import android.text.*;
+import android.text.style.*;
 import android.view.*;
 import android.widget.*;
-import java.util.ArrayList;
-import java.io.File;
-import org.json.*;
+import java.util.*;
+import java.lang.ref.WeakReference;
 
 final class WhyProfile {
-    private static volatile Community registry=Community.bundled();
-    private static final int ROW=0x7e0c0571;
-    private static final java.util.WeakHashMap<LinearLayout,Boolean> visible=new java.util.WeakHashMap<>();
-    static SharedPreferences prefs(Context c){ return c.getSharedPreferences(Margy.PREFS,0); }
-    private static ArrayList<String> ids(JSONArray a) throws JSONException {
-        ArrayList<String> list=new ArrayList<>();
-        for(int i=0;i<a.length();i++){
-            Object id=a.get(i);
-            if(!(id instanceof String))throw new JSONException("UID must be a string");
-            list.add((String)id);
-        }
-        return list;
+    private static final int WATCH=0x7e0c0572,ROW=0x7e0c0571;
+    private static final LinkedHashMap<String,String> ids=new LinkedHashMap<String,String>(64,.75f,true){
+        protected boolean removeEldestEntry(Map.Entry<String,String> e){return size()>128;}
+    };
+    static SharedPreferences prefs(Context c){return c.getSharedPreferences(Margy.PREFS,0);}
+    static Community.Role role(String uid){return WhyRelease.DEVELOPER.equals(uid)?Community.Role.DEVELOPER:null;}
+    static void remember(String handle,String uid){
+        if(handle==null||handle.length()<1||handle.length()>48||!Account.numeric(uid))return;
+        if(handle.startsWith("@"))handle=handle.substring(1);
+        synchronized(ids){ids.put(handle.toLowerCase(Locale.ROOT),uid);}
     }
-    private static boolean apply(byte[] data){
-        if(data==null)return false;
-        try{
-            JSONObject o=new JSONObject(new String(data,"UTF-8"));
-            if(o.getInt("schema")!=1)return false;
-            registry=new Community(ids(o.getJSONArray("developers")),ids(o.getJSONArray("supporters")));
-            new Handler(Looper.getMainLooper()).post(()->{
-                for(LinearLayout b:new ArrayList<>(visible.keySet()))
-                    if(b!=null && b.isAttachedToWindow())ProfileVerdict.apply(b);
-            });
-            return true;
-        }catch(Exception e){return false;}
+    static void attach(Object component,View root){
+        if(root.getTag(WATCH)!=null)return;
+        Watcher w=new Watcher(root,component);root.setTag(WATCH,w);
+        root.addOnLayoutChangeListener(w);root.addOnAttachStateChangeListener(w);w.schedule();
     }
-    static void start(Context c){
-        Context app=c.getApplicationContext();
-        File file=new File(app.getFilesDir(),"why-roles-v2.json");
-        Handler h=new Handler(Looper.getMainLooper());
-        h.post(new Runnable(){
-            boolean first=true;
-            public void run(){
-                boolean initial=first;
-                first=false;
-                if(initial || Watch.here()!=null)Net.away("WhyTok roles",()->{
-                    if(!prefs(app).getBoolean("why_roles",true))return;
-                    if(initial && System.currentTimeMillis()-file.lastModified()<86400000L)apply(Net.read(file));
-                    byte[] data=Net.bytes(Community.BADGES);
-                    if(apply(data))Net.save(file,data);
-                });
-                h.postDelayed(this,1800000L);
+    // Only the username belonging to this header can resolve an ID. A nickname alone isn't unique.
+    private static final class Watcher implements Runnable,View.OnLayoutChangeListener,View.OnAttachStateChangeListener {
+        final View root;
+        final WeakReference<Object> owner;
+        int left,tries;
+        Watcher(View v,Object o){root=v;owner=new WeakReference<>(o);}
+        void schedule(){root.removeCallbacks(this);tries=0;root.post(this);}
+        public void onViewAttachedToWindow(View v){schedule();}
+        public void onViewDetachedFromWindow(View v){root.removeCallbacks(this);}
+        public void onLayoutChange(View v,int l,int t,int r,int b,int x,int y,int z,int h){schedule();}
+        private TextView find(View v,int depth){
+            if(depth>13||--left<0||v.getVisibility()!=View.VISIBLE)return null;
+            if(v instanceof TextView && !(v instanceof EditText)){
+                String s=plain((TextView)v);
+                if(s.startsWith("@") && s.length()>1 && s.length()<=49 && s.indexOf(' ')<0)return (TextView)v;
             }
-        });
-    }
-    static Community.Role role(String uid){
-        Community r=registry;
-        return r==null?null:r.lookup(uid);
-    }
-    static void show(LinearLayout block,String uid,int ink){
-        visible.put(block,true);
-        Context c=block.getContext();
-        SharedPreferences p=prefs(c);
-        boolean valid=uid!=null && uid.matches("[1-9][0-9]{0,19}");
-        boolean id=valid && p.getBoolean("why_uid",true);
-        Community.Role role=valid && p.getBoolean("why_roles",true)?role(uid):null;
-        View old=null;
-        for(int i=0;i<block.getChildCount();i++){
-            View v=block.getChildAt(i);
-            if(v.getTag(ROW)!=null){old=v;break;}
+            if(v instanceof ViewGroup){
+                ViewGroup g=(ViewGroup)v;
+                for(int i=0;i<g.getChildCount() && left>0;i++){TextView t=find(g.getChildAt(i),depth+1);if(t!=null)return t;}
+            }
+            return null;
         }
-        String key=uid+"/"+id+"/"+role+"/"+ink;
-        if(old!=null){
-            if(key.equals(old.getTag(ROW)))return;
-            block.removeView(old);
+        public void run(){
+            if(!root.isAttachedToWindow())return;
+            try{
+                left=130;TextView handle=find(root,0);
+                if(handle!=null){
+                    String key=plain(handle).substring(1).toLowerCase(Locale.ROOT);
+                    String uid; synchronized(ids){uid=ids.get(key);}
+                    Object model=ProfileVerdict.profileUser(owner.get());
+                    String own=NativeRead.string(NativeRead.get(model,"getUniqueId"));
+                    if(key.equalsIgnoreCase(own)&&Account.numeric(NativeRead.uid(model)))uid=NativeRead.uid(model);
+                    if(uid==null&&key.equalsIgnoreCase(Account.profileHandle())&&Account.liveId()!=null
+                        &&Account.liveId().equals(Account.id()))uid=Account.liveId();
+                    if(Account.numeric(uid)){
+                        display(handle,prefs(root.getContext()).getBoolean("why_uid",true)?uid:null);
+                        return;
+                    }
+                    display(handle,null);
+                }
+            }catch(Throwable ignored){}
+            if(++tries<6)root.postDelayed(this,tries*180L);
         }
-        if(!id && role==null)return;
-        int d=Math.max(1,Math.round(c.getResources().getDisplayMetrics().density));
-        LinearLayout row=new LinearLayout(c);
-        row.setTag(ROW,key);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(16*d,0,16*d,0);
-        if(id){
-            TextView t=new TextView(c);
-            t.setText("TikTok ID  "+uid);
-            t.setTextSize(13);t.setTextColor(ink);t.setMinHeight(42*d);
-            t.setGravity(Gravity.CENTER_VERTICAL);
-            t.setContentDescription("Скопировать TikTok ID "+uid);
-            t.setOnClickListener(v->{
-                ClipboardManager cm=(ClipboardManager)c.getSystemService(Context.CLIPBOARD_SERVICE);
-                if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("TikTok ID",uid));
-                    if(Build.VERSION.SDK_INT<33)Screen.say("ID скопирован");}
+    }
+    private static final class Tail extends RelativeSizeSpan { Tail(){super(.87f);} }
+    private static String plain(TextView v){
+        CharSequence t=v.getText();if(t==null)return "";
+        if(t instanceof Spanned){
+            Spanned s=(Spanned)t;Tail[] a=s.getSpans(0,s.length(),Tail.class);
+            if(a.length>0)return s.subSequence(0,s.getSpanStart(a[0])).toString().trim();
+        }
+        return t.toString().trim();
+    }
+    private static void copy(Context c,String uid){
+        android.content.ClipboardManager m=(android.content.ClipboardManager)c.getSystemService(Context.CLIPBOARD_SERVICE);
+        if(m!=null){m.setPrimaryClip(ClipData.newPlainText("TikTok ID",uid));if(Build.VERSION.SDK_INT<33)Screen.say("ID скопирован");}
+    }
+    private static void display(TextView h,String uid){
+        if(!(h.getParent() instanceof ViewGroup))return;
+        ViewGroup parent=(ViewGroup)h.getParent();
+        TextView row=null;
+        for(int i=0;i<parent.getChildCount();i++){
+            View child=parent.getChildAt(i);
+            if(child instanceof TextView&&child.getTag(ROW)==h)row=(TextView)child;
+        }
+        String id=uid==null?"":"TikTok ID  "+uid;
+        boolean vertical=parent instanceof LinearLayout&&((LinearLayout)parent).getOrientation()==LinearLayout.VERTICAL;
+        if(row!=null && (uid==null||!vertical)){parent.removeView(row);row=null;}
+        if(vertical&&uid!=null){
+            if(row==null){
+                row=new TextView(h.getContext());row.setTag(ROW,h);row.setTextSize(12);
+                row.setGravity(h.getGravity());int pad=Updater.dp(h.getContext(),4);
+                row.setPadding(h.getPaddingLeft(),pad,0,pad);
+                parent.addView(row,parent.indexOfChild(h)+1,new LinearLayout.LayoutParams(-1,-2));
+            }
+            if(!id.contentEquals(row.getText())){
+                row.setText(id);row.setTextColor(h.getCurrentTextColor());
+                row.setContentDescription("Скопировать "+id);row.setOnClickListener(v->copy(v.getContext(),uid));
+            }
+            return;
+        }
+        String head=plain(h),suffix=uid==null?"":"  ·  ID "+uid;
+        if((head+suffix).contentEquals(h.getText()))return;
+        CharSequence old=h.getText();
+        SpannableStringBuilder out=new SpannableStringBuilder(old,0,Math.min(head.length(),old.length()));
+        if(uid!=null){
+            int start=out.length();out.append(suffix);
+            out.setSpan(new Tail(),start,out.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            h.setMaxLines(2);h.setHorizontallyScrolling(false);
+            h.setOnLongClickListener(v->{
+                TextView t=(TextView)v;CharSequence displayed=t.getText();
+                if(displayed instanceof Spanned&&((Spanned)displayed).getSpans(0,displayed.length(),Tail.class).length>0
+                    &&displayed.toString().endsWith("ID "+uid)){copy(v.getContext(),uid);return true;}
+                return false;
             });
-            row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
         }
-        if(role!=null){
-            boolean dev=role==Community.Role.DEVELOPER;
-            TextView badge=new TextView(c);
-            badge.setText(dev?"Developer":"Supporter");
-            badge.setTextSize(12);badge.setTextColor(0xffffffff);
-            badge.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            badge.setPadding(10*d,5*d,10*d,5*d);
-            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-            bg.setCornerRadius(16*d);bg.setColor(dev?0xffb52e10:0xff6242bd);
-            badge.setBackground(bg);
-            badge.setOnClickListener(v->Screen.say(dev?"Разработчик WhyTok":"Поддерживает WhyTok"));
-            row.addView(badge);
-        }
-        block.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        h.setText(out,TextView.BufferType.SPANNABLE);
     }
 }
